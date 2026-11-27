@@ -23,6 +23,9 @@ return [
     // null it is inferred from each request; pin it (or set APP_URL) for a canonical
     // origin in CLI builds, sitemaps, and absolute links.
     'url' => Env::get('APP_URL'),
+    // Where each directory lives. Relative paths resolve against the project
+    // root; an absolute path (starting with /) is used as-is, e.g. to keep
+    // storage/ in a directory shared across releases.
     'paths' => [
         'app' => 'app',
         'routes' => 'routes',

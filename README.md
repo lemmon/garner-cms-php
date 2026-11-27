@@ -42,6 +42,21 @@ runtime/   derived index + caches (disposable, rebuildable)
 storage/   persistent app state
 ```
 
+These are the defaults. `app.paths` in `config/app.php` can move `app`, `public`,
+`routes`, `runtime` and `storage` (not `config/`, which is read before `app.paths`
+is): a relative path resolves against the project root (`../shared/storage`
+included), and an absolute one (starting with `/`) is used as-is. That lets a deploy
+keep `storage/` in a directory shared across releases, such as a mounted volume or
+the shared directory of a symlinked release. The project root is the real release
+directory, not a `current` symlink pointing at it, so count `..` from there. A web
+root that isn't `public/` directly under the project needs an `index.php` that
+defines `GARNER_PROJECT_ROOT` (see below), since Garner can't infer the project
+from it.
+
+Keep `runtime/` per release. Its route index records each page's absolute
+directory, so a shared `runtime/` would have the live release serving pages from
+whichever release last ran `reindex`.
+
 ## Using Garner as a package
 
 A site can require Garner as a Composer dependency and keep only its own

@@ -8,7 +8,12 @@ use Garner\Support\Env;
 use Symfony\Component\Dotenv\Dotenv;
 
 return static function (string $projectPath, string $corePath): Application {
-    $projectPath = rtrim($projectPath, '/');
+    // Resolve symlinks so every entry point agrees on the root: under a
+    // `current -> releases/X` docroot, a relative `../shared/storage` must count
+    // from the release (recursive mkdir() trims `..` as text, while opening a
+    // file follows the symlink).
+    $resolvedPath = realpath($projectPath);
+    $projectPath = rtrim($resolvedPath === false ? $projectPath : $resolvedPath, '/');
     $corePath = rtrim($corePath, '/');
 
     // Populate $_ENV from the project's .env before config loads (config files read

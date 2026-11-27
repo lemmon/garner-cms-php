@@ -74,7 +74,7 @@ final class CreatePageCommand extends Command
         $meta['created'] = gmdate('c');
 
         $entryPath = $dir . '/+page.json';
-        $display = ltrim(substr($entryPath, strlen($this->app->rootPath())), '/');
+        $display = $this->app->displayPath($entryPath);
 
         if ($input->getOption('dry-run') === true) {
             return $this->report($output, $json, 'Would create', $route, $display, $id, true);

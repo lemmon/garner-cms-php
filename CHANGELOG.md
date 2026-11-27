@@ -36,6 +36,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers for `/media/` on Apache and nginx.
   ([#13](https://github.com/lemmon/garner-cms-php/issues/13))
 
+### Changed
+
+- **`app.paths.*` accepts absolute paths.** A value starting with `/` is
+  used as-is, so `storage/` can live outside the project, for example in a
+  directory shared across releases (`runtime/` should stay per release: its
+  route index records absolute page directories). Relative values resolve
+  against the project root as before, the same rule `session.path`,
+  `store.path`, `cache.path` and `twig.cache` already followed. CLI output
+  shows an absolute path in full instead of cutting it short. The project
+  root is now resolved through symlinks at boot, so under a
+  `current -> releases/X` web root a relative `../` path counts from the
+  release directory, as it already did in the CLI. One
+  behavior change: a value with a leading slash meant as relative (such as
+  `'/storage'`) used to resolve inside the project and is now absolute;
+  drop the slash to keep the old meaning.
+  ([#14](https://github.com/lemmon/garner-cms-php/issues/14))
+
 ### Fixed
 
 - **Concurrent first requests no longer fail publishing media.** Two

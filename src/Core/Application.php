@@ -252,15 +252,10 @@ final class Application
      */
     private function storePath(): string
     {
-        $configured = $this->config('app.store.path');
-
-        if (is_string($configured) && $configured !== '') {
-            return str_starts_with($configured, '/')
-                ? $configured
-                : $this->projectRootPath . '/' . ltrim($configured, '/');
-        }
-
-        return $this->projectPath('storage') . '/store.sqlite';
+        return (
+            $this->configuredPath('app.store.path')
+            ?? $this->projectPath('storage') . '/store.sqlite'
+        );
     }
 
     /**
@@ -338,15 +333,30 @@ final class Application
         return $this->projectRootPath;
     }
 
+    /**
+     * The directory `app.paths.<key>` names, via resolvePath().
+     */
     public function projectPath(string $key): string
     {
-        $relativePath = $this->config('app.paths.' . $key, $key);
+        $path = $this->config('app.paths.' . $key, $key);
 
-        if (!is_string($relativePath) || $relativePath === '') {
+        if (!is_string($path) || $path === '') {
             throw new RuntimeException(sprintf('Invalid project path config for "%s"', $key));
         }
 
-        return $this->projectRootPath . '/' . ltrim($relativePath, '/');
+        return $this->resolvePath($path);
+    }
+
+    /**
+     * $path relative to the project root, for display (`../shared/routes/…`
+     * for a relative `app.paths.*` that leaves the project); unchanged when
+     * it doesn't start with the root (an absolute `app.paths.*`).
+     */
+    public function displayPath(string $path): string
+    {
+        $root = $this->projectRootPath . '/';
+
+        return str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
     }
 
     public function config(string $key, mixed $default = null): mixed
@@ -617,15 +627,9 @@ final class Application
      */
     private function sessionStorePath(): string
     {
-        $configured = $this->config('app.session.path');
-
-        if (is_string($configured) && $configured !== '') {
-            return str_starts_with($configured, '/')
-                ? $configured
-                : $this->projectRootPath . '/' . ltrim($configured, '/');
-        }
-
-        return $this->projectPath('storage') . '/sessions';
+        return (
+            $this->configuredPath('app.session.path') ?? $this->projectPath('storage') . '/sessions'
+        );
     }
 
     /**
@@ -682,13 +686,9 @@ final class Application
      */
     public function twigCachePath(): string
     {
-        $cache = $this->config('app.twig.cache');
-
-        if (!is_string($cache) || $cache === '') {
-            return $this->projectPath('runtime') . '/cache/twig';
-        }
-
-        return str_starts_with($cache, '/') ? $cache : $this->rootPath() . '/' . ltrim($cache, '/');
+        return (
+            $this->configuredPath('app.twig.cache') ?? $this->projectPath('runtime') . '/cache/twig'
+        );
     }
 
     /**
@@ -698,14 +698,28 @@ final class Application
      */
     public function cachePath(): string
     {
-        $configured = $this->config('app.cache.path');
+        return (
+            $this->configuredPath('app.cache.path')
+            ?? $this->projectPath('runtime') . '/cache/data.sqlite'
+        );
+    }
 
-        if (!is_string($configured) || $configured === '') {
-            return $this->projectPath('runtime') . '/cache/data.sqlite';
-        }
+    /**
+     * The path config $key names, resolved; null when it's unset or empty.
+     */
+    private function configuredPath(string $key): ?string
+    {
+        $path = $this->config($key);
 
-        return str_starts_with($configured, '/')
-            ? $configured
-            : $this->rootPath() . '/' . ltrim($configured, '/');
+        return is_string($path) && $path !== '' ? $this->resolvePath($path) : null;
+    }
+
+    /**
+     * A configured path: one starting with `/` is absolute and used as-is,
+     * anything else resolves against the project root.
+     */
+    private function resolvePath(string $path): string
+    {
+        return str_starts_with($path, '/') ? $path : $this->projectRootPath . '/' . $path;
     }
 }

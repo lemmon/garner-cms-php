@@ -495,7 +495,7 @@ final class PageShowCommand extends Command
             return null;
         }
 
-        return ltrim(substr($path, strlen($this->app->rootPath())), '/');
+        return $this->app->displayPath($path);
     }
 
     private function fail(OutputInterface $output, bool $json, string $message): int

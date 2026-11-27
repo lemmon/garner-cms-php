@@ -27,6 +27,18 @@ final class Router
             $this->renderFavicon();
         }
 
+        // A versioned URL from asset() names no file on disk, so the web server
+        // hands it to Garner; serve the file it versions. Not a page response:
+        // no session cookie.
+        $asset = $this->app->staticAssets()->respond($path, $request);
+        if ($asset !== null) {
+            // PHP appends default_charset to any text/* Content-Type it sends;
+            // a static file's encoding is its own (see StaticAssets::TYPES).
+            ini_set('default_charset', '');
+            $asset->send();
+            exit();
+        }
+
         $customResponse = $this->app->customRoutes()->respond(
             $path,
             $this->app,

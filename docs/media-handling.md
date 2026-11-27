@@ -91,6 +91,30 @@ problem: `symlink()` failing on a host that disallows it emits a warning that th
 error handler turns into a 500.) The media directory is always runtime/disposable and
 outside version control; the disk cost of copies is paid back by GC — see O2.
 
+### 6. Static files in `public/` are versioned in place, not published
+
+The site's own build output in `public/` (CSS, JavaScript, fonts, icons) is already
+public, so it needs a versioned URL, not publishing. `asset('assets/main.css')`
+returns `/assets/main.<hash>.css`; no such file exists, so the request falls through
+to Garner, which serves the original with an immutable cache header. Only the current
+hash, which only `asset()` hands out, is served; an outdated one is redirected,
+uncached, to the plain URL. See the README for details.
+
+Copying these files into `/media/` was considered and rejected:
+
+- A copy lives in another directory, so relative references inside it break: a
+  stylesheet's `url(../fonts/…)` would need rewriting, and scripts with relative
+  imports or a web manifest (whose default scope is its own directory) can't be
+  moved at all.
+- `/media/<hash>/main.css` alone doesn't say which source it came from, so it
+  couldn't be rebuilt on a miss without a hash-to-source index (see O1).
+- It duplicates bytes the web server already serves, and adds to O2.
+
+Serving a URL that names no file through PHP is the same fall-through the media
+endpoint for O1 and O5 needs, so this is a first use of that pattern, not a separate
+mechanism. Resizing stays in the media pipeline: an image that needs derivatives
+belongs in `routes/` (or the O3 loose container), not in `public/`.
+
 ## What the first slice implements
 
 - `Garner\Content\File` — a file-asset value object: `filename()`, `name()`,

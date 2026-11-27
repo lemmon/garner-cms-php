@@ -795,6 +795,41 @@ final class RenderTest extends TestCase
         );
     }
 
+    public function testAssetFunctionVersionsFilesUnderPublic(): void
+    {
+        $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);
+        $this->writeFile('public/assets/main.css', 'body { color: red }');
+        $this->writeFile(
+            'app/templates/home.twig',
+            '<link href="{{ asset(\'assets/main.css\') }}">'
+            . '<link href="{{ asset(\'assets/missing.css\') }}">',
+        );
+
+        $body = $this->app()->publicSite()->respond('/')->body();
+        $version = substr(hash('xxh128', 'body { color: red }'), 0, 12);
+
+        self::assertStringContainsString('<link href="/assets/main.' . $version . '.css">', $body);
+        self::assertStringContainsString('<link href="/assets/missing.css">', $body);
+    }
+
+    public function testSiteAssetFunctionReplacesTheBuiltIn(): void
+    {
+        $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);
+        $this->writeFile('app/templates/home.twig', '{{ asset("main.css") }}');
+        $this->writeFile(
+            'app/twig.php',
+            "<?php\nuse Twig\\TwigFunction;\n"
+            . "return static function (\$twig): void {\n"
+            . "    \$twig->addFunction(new TwigFunction('asset', static fn(\$path) => 'site: ' . \$path));\n"
+            . "};\n",
+        );
+
+        self::assertStringContainsString(
+            'site: main.css',
+            $this->app()->publicSite()->respond('/')->body(),
+        );
+    }
+
     public function testTwigExtensionsHookMustReturnACallable(): void
     {
         $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Garner\Content;
 
+use Garner\Core\MutesWarnings;
 use RuntimeException;
 
 /**
@@ -22,6 +23,8 @@ use RuntimeException;
  */
 final class MediaPublisher
 {
+    use MutesWarnings;
+
     public function __construct(
         private readonly string $publicPath,
         private readonly string $urlPrefix = '/media',
@@ -104,9 +107,20 @@ final class MediaPublisher
         return $hash;
     }
 
+    /**
+     * Concurrent first requests can race to create the same directory. The
+     * loser's mkdir() warning is muted (Garner's error handler would turn it
+     * into a 500); what counts is that the directory exists afterwards.
+     */
     private function ensureDirectory(string $directory): void
     {
-        if (!is_dir($directory) && !mkdir($directory, 0o777, true) && !is_dir($directory)) {
+        if (is_dir($directory)) {
+            return;
+        }
+
+        $this->muted(static fn(): bool => mkdir($directory, 0o777, true));
+
+        if (!is_dir($directory)) {
             throw new RuntimeException(sprintf(
                 'Unable to create media directory "%s"',
                 $directory,

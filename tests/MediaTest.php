@@ -118,6 +118,33 @@ final class MediaTest extends TestCase
         self::assertSame('JPEGDATA', file_get_contents($published));
     }
 
+    public function testAFailedMediaDirectoryIsReportedNotRaisedAsAWarning(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $this->writeFile('routes/about/photo.jpg', 'JPEGDATA');
+        // A file where the media directory belongs makes mkdir() warn, as the
+        // loser of two requests racing to create it does.
+        $this->writeFile('public/media', 'not a directory');
+
+        $file = $this->app()->pages()->find('/about')?->file('photo.jpg');
+        self::assertNotNull($file);
+
+        // Garner's error handler turns warnings into exceptions; mkdir()'s must
+        // not escape, only the outcome (the directory missing) is an error.
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessageMatches('/Unable to create media directory/');
+
+            $file->url();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
     public function testUrlIsContentHashedAndStable(): void
     {
         $this->writeEntry('a', ['title' => 'A']);

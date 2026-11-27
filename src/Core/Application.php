@@ -18,6 +18,7 @@ use Garner\Render\PageActions;
 use Garner\Render\PageControllers;
 use Garner\Render\RenderedResponse;
 use Garner\Render\RendererInterface;
+use Garner\Render\StaticAssets;
 use Garner\Render\TwigRenderer;
 use Garner\Support\CallbackIdGenerator;
 use Garner\Support\IdGenerator;
@@ -47,6 +48,7 @@ final class Application
     private ?Session $session = null;
     private ?SessionStore $sessionStore = null;
     private ?SiteLoader $siteLoader = null;
+    private ?StaticAssets $staticAssets = null;
     private ?string $siteUrl = null;
     private ?Store $store = null;
     private ?TreeValidator $treeValidator = null;
@@ -387,6 +389,15 @@ final class Application
         ));
     }
 
+    /**
+     * Versioned URLs for the site's own static files in public/ (the `asset()`
+     * Twig function), and the responses that serve them.
+     */
+    public function staticAssets(): StaticAssets
+    {
+        return $this->staticAssets ??= new StaticAssets(publicPath: $this->projectPath('public'));
+    }
+
     public function treeValidator(): TreeValidator
     {
         return $this->treeValidator ??= new TreeValidator(contentPath: $this->projectPath(
@@ -478,6 +489,7 @@ final class Application
             markdownRenderer: $this->markdownRenderer(),
             options: $twigOptions,
             extensions: $this->twigExtensions(),
+            assets: $this->staticAssets(),
         );
     }
 

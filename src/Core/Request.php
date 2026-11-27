@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Garner\Core;
 
 use JsonException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile as HttpFoundationUploadedFile;
 use Symfony\Component\HttpFoundation\Request as HttpFoundationRequest;
 
@@ -60,6 +61,32 @@ final class Request
             server: $server,
             content: $body,
         ));
+    }
+
+    /**
+     * Apply this request to a file response Garner serves itself (see
+     * StaticAssets::respond()): a conditional request (If-None-Match,
+     * If-Modified-Since) gets a 304, HEAD gets no body, and Range gets a
+     * partial response (or a 416 past the end). The one place the wrapped request meets a response.
+     *
+     * @internal
+     */
+    public function prepareFileResponse(BinaryFileResponse $response): BinaryFileResponse
+    {
+        // isNotModified() first: prepare() then sends a 304 without a body.
+        $response->isNotModified($this->inner);
+        $response->prepare($this->inner);
+
+        // A range past the end gets a bodyless 416, but prepare() leaves the
+        // whole file's Content-Length, so a client would wait for bytes that
+        // never come, and the file's own caching, which mustn't apply to an
+        // error about one request's range.
+        if ($response->getStatusCode() === 416) {
+            $response->headers->set('Content-Length', '0');
+            $response->headers->set('Cache-Control', 'no-store');
+        }
+
+        return $response;
     }
 
     /**

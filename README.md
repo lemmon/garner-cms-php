@@ -188,6 +188,77 @@ The sidecar attaches to the file (`page.file('team.jpg').meta`) and is not loade
 content value. See [`docs/media-handling.md`](docs/media-handling.md) for the full
 design and open questions.
 
+### Static files in `public/`
+
+The site's own static files (the CSS and JavaScript a build step writes to
+`public/assets/`, fonts, icons) are served by the web server as they are. Link them
+through `asset()`, which puts a short hash of the file's content into its name:
+
+```twig
+<link rel="stylesheet" href="{{ asset('assets/main.css') }}">
+{# /assets/main.3f2a9c0d81be.css #}
+```
+
+No file by that name is written. The web server doesn't find one, so the request
+reaches Garner, which serves `public/assets/main.css` with
+`Cache-Control: public, max-age=31536000, immutable`. Browsers and CDNs then keep it
+for a year, and a deploy that changes the file changes its URL. Because the file is
+served from its own directory, relative references inside it (a stylesheet's
+`url(../fonts/…)`, a module's imports, a manifest's scope) work unchanged.
+
+This needs one thing from the web server: a request for a file that doesn't exist must
+reach Garner's front controller, as page requests already do. The usual Apache
+`.htaccess` and nginx `try_files $uri /index.php$is_args$args;` setups do this. A
+location that serves static files on its own and ends in `=404` doesn't, so versioned
+URLs would 404 there; give it the same fallback:
+
+```nginx
+location ~* \.(css|js|woff2|svg|png|jpg|webp)$ {
+    try_files $uri /index.php$is_args$args;
+}
+```
+
+- **The version is the content.** A deploy that rebuilds a file without changing it
+  keeps its URL, and every server behind a load balancer agrees on it. Each file is
+  hashed at most once per request.
+- **Only the current version is served.** PHP serves a file only under its current
+  hash, which comes from `asset()`, so it doesn't serve files the site never linked.
+  Any other hash, such as one a page cached before a deploy still links, gets an
+  uncached `302` to the plain URL, where the web server serves the current file: the
+  page still works. Passing a file to `asset()` publishes it, so don't use it for a
+  file the web server protects.
+- **Plain path when it can't version.** A file that doesn't exist, a path with a
+  hidden or `..` segment, or a type outside the list below gets the path as written,
+  so a typo shows up as a 404, not an error page.
+- **Paths and URLs.** The path is read from `public/`, with or without a leading
+  slash. A query string or fragment you write is kept. A full URL (`https://…`,
+  `//cdn…`) is returned unchanged.
+- **Types.** Stylesheets, scripts and source maps (`css`, `js`, `mjs`, `map`), JSON
+  and web manifests, images (including `svg` and `ico`), fonts, audio, video, `pdf`,
+  `txt`, `xml`, `vtt` and `wasm`, each served with its correct `Content-Type`. Only
+  these are ever served this way, so `public/index.php` can't be read as a file.
+
+Each visitor's first request for a file (or each CDN location's) runs PHP; after that
+it comes from cache. To use another scheme, register your own `asset` function in
+`app/twig.php` (see Twig extensions).
+
+Published media under `/media/` never changes at a given URL either, so the web
+server can cache it for a year too. Apache (`public/.htaccess`, `mod_headers`):
+
+```apache
+<If "%{REQUEST_URI} =~ m#^/media/# && -f %{REQUEST_FILENAME}">
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</If>
+```
+
+nginx:
+
+```nginx
+location ^~ /media/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
 ### Co-located template, controller, and action
 
 Three optional `+` files let a page override its view and behavior:
@@ -717,8 +788,8 @@ Throwing `Garner\Core\NotFoundException` from a handler renders the site's
 
 `app/twig.php` extends the Twig environment: it returns a callable
 `(Environment $twig, Application $app): void` that registers functions, filters,
-or globals. A filter registered here with the name of a built-in one
-(`markdown`, `first_paragraph`, `excerpt`) replaces it. Use it for render-time computation that belongs in templates — e.g.
+or globals. A filter or function registered here with the name of a built-in one
+(`markdown`, `first_paragraph`, `excerpt`, `asset`) replaces it. Use it for render-time computation that belongs in templates — e.g.
 values derived from a title that child templates override via blocks, which no
 controller can know ahead of rendering:
 

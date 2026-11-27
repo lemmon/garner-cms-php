@@ -28,6 +28,7 @@ final class TwigRenderer implements RendererInterface
         ?MarkdownRenderer $markdownRenderer = null,
         array $options = [],
         ?callable $extensions = null,
+        ?StaticAssets $assets = null,
     ) {
         $this->loader = new FilesystemLoader($templatesPath);
         $this->twig = new Environment($this->loader, $this->normalizeOptions($options));
@@ -39,6 +40,10 @@ final class TwigRenderer implements RendererInterface
             new TwigTextExtension($markdownRenderer ?? new MarkdownRenderer()),
         );
         $this->twig->addExtension(new TwigDumpExtension());
+
+        if ($assets !== null) {
+            $this->twig->addExtension(new TwigAssetExtension($assets));
+        }
 
         if ($extensions !== null) {
             $extensions($this->twig);

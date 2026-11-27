@@ -646,6 +646,13 @@ Not planned; recorded so the gap is a decision, not an accident.
 
 ## 2026-07-26 — Static asset cache busting is a recurring, forgotten need
 
+> Status: **shipped (2026-11-26).** Built in as the `asset()` Twig function
+> ([#13](https://github.com/lemmon/garner-cms-php/issues/13)): a content hash
+> in the filename (`main.<hash>.css`), served from the original file by Garner
+> when the web server finds no such file. See "Static files in `public/`" in
+> `docs/media-handling.md` for why it isn't a copy under `/media/`. The entry
+> below is kept as the record of why it was needed.
+
 Surfaced while building a client site, but not new there either: its own
 `ROADMAP.md` already had "asset URL cache busting … prefer a Garner helper
 when available" written down from an earlier pass, forgotten until it

@@ -11,29 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`asset()` Twig function** for the site's own static files in `public/`,
   such as the CSS and JavaScript a build step writes to `public/assets/`.
-  `asset('assets/main.css')` returns `/assets/main.3f2a9c0d81be.css`, with 12
-  hex characters of the file's xxh128 content hash in the filename, where
-  CDNs cache by. Nothing is copied: that URL names no file, so the request
-  reaches Garner, which serves `public/assets/main.css` with
-  `Cache-Control: public, max-age=31536000, immutable` (with HEAD, Range and
-  `If-None-Match` support, and no session cookie). Served from its own
-  directory, the file's relative references (a stylesheet's fonts, a
-  module's imports) keep working. The only server requirement is the usual
-  one: requests for missing files reach the front controller. Only the
-  current hash is served, so PHP doesn't serve files the site never linked;
-  any other hash, as a page cached before a deploy asks for, gets an
-  uncached `302` to the plain URL, query string kept.
-  Text types are sent without a charset, as Apache and nginx do by default.
-  Hashing content rather than the
-  modification time keeps the URL when a deploy rewrites a file without
-  changing it. Only a fixed list of static types is versioned and served,
-  each with its correct `Content-Type`, so `public/index.php` can never be
-  read this way. A missing file, an unsupported type, or a path with a
-  hidden or `..` segment gets the path as written; a query string or
-  fragment is kept; a full or protocol-relative URL is returned unchanged.
-  A site's own `asset` function in `app/twig.php` still takes precedence. In
-  PHP, the same URLs come from `$app->staticAssets()->url()`. The README
-  also documents one-year cache headers for `/media/` on Apache and nginx.
+  `asset('assets/main.css')` returns `/assets/main.3f2a9c0d81be.css`: a
+  short content hash goes in the filename rather than a `?v=` query string,
+  which some CDNs leave out of the cache key. No file is copied: that URL
+  names no file, so the request reaches Garner, which serves
+  `public/assets/main.css` with
+  `Cache-Control: public, max-age=31536000, immutable`, with support for
+  HEAD, Range and `If-None-Match`. Because the file is served from its own
+  directory, its relative references (a stylesheet's fonts, a module's
+  imports) keep working.
+  - The hash comes from the content, not the modification time, so a deploy
+    that rewrites a file without changing it keeps its URL.
+  - Only the current hash is served. Any other hash, such as one in a page
+    cached before a deploy, gets an uncached `302` to the plain URL.
+  - Only a fixed list of static types is versioned, each with its correct
+    `Content-Type` and no charset, so `public/index.php` can't be read this
+    way. A missing file or unsupported type gets the plain path.
+  - The one server requirement: requests for missing files must reach the
+    front controller, as they usually do.
+  - A site's own `asset` function in `app/twig.php` takes precedence. In PHP,
+    use `$app->staticAssets()->url()`.
+
+  The README covers the details, and now also documents one-year cache
+  headers for `/media/` on Apache and nginx.
   ([#13](https://github.com/lemmon/garner-cms-php/issues/13))
 
 ### Fixed

@@ -365,536 +365,145 @@ project/
 
 PHAR support is not an initial priority. The architecture should avoid unnecessarily preventing it, but packaging, update strategy, signature verification, PHP extension requirements, and host compatibility can be designed after the core content and routing model is proven.
 
-## 2026-07-02 — Endpoints cannot reference each other's URLs
-
-Surfaced while building `/robots.txt` for the first consumer site. Its `Sitemap:`
-line must be an absolute URL, but the sitemap is a route endpoint — invisible to
-traversal and `findById` by design — so there is nothing to resolve. The
-controller hand-composes `$site->url() . '/sitemap.txt'`.
-
-For author-owned routes this is acceptable (you named the directory, you know the
-path), and it is the only place the API currently hands back string concatenation
-instead of an accessor. If endpoints multiply, the natural fix is a composition
-helper in the `url()`/`path()` family — e.g. `site.url(path)` returning the base
-URL joined with a path — rather than making endpoints traversable, which would
-reintroduce the tree pollution the endpoint model exists to avoid.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-02 — Form submissions / POST handling (assumptions, untested)
-
-> Status: **superseded (2026-07-05).** The assumptions below were tested and the
-> action layer shipped — see `docs/form-actions-next-steps.md` for the design
-> record. How the open questions resolved: CSRF became the stateless origin
-> check (not signed tokens or SameSite reliance); flash/PRG state became
-> sessions (`docs/sessions-next-steps.md`); the `Request` niceties shipped via
-> the HttpFoundation-backed rewrite — and `getInput()`/`getPayload()` were
-> removed rather than kept; named actions stay deferred; form-created content
-> remains future work. Assumption #1 held only partially: controller POST
-> branching still works, but the real prototype (a notify-me email-capture
-> form) motivated a dedicated `+action.php` layer in core rather than
-> controller branching alone. Kept as written below for the historical record.
-
-### Assumption: the existing controller contract is already the form contract
-
-A form's target is just a controller — the page's own `+controller.php` or an
-endpoint. PHP parses `application/x-www-form-urlencoded` and multipart bodies into
-`$_POST` natively (the LAMP platform is the middleware), so a controller could
-branch on the request method today:
-
-- **Return an array** on validation failure → the same page re-renders with
-  `errors` / `old` input in template context. Repopulated form, same URL.
-- **Return `RenderedResponse::redirect($target, 303)`** on success →
-  Post/Redirect/Get, using the redirect support built for canonical paths.
-  `303 See Other` is the correct PRG status (client re-requests with GET).
-- Validation belongs to `lemmon/validator`, already a dependency.
-- The trailing-slash canonicalization uses **308** (method-preserving), so a
-  `POST /contact/` survives the canonical redirect with its body intact — this
-  was a deliberate reason to prefer 308 over 301.
-
-Believed to work with zero core changes; **not yet exercised by any real form.**
-
-### Open questions (decide before building)
-
-1. **CSRF — the foundation decision.** Garner has no session story. Options:
-   real PHP sessions (LAMP-native, heavyweight), stateless signed tokens
-   (HMAC + timestamp, no server state), or relying on `SameSite=Lax` cookies for
-   content-site forms. Whatever is chosen also answers question 2.
-2. **Flash messages / repopulation across the PRG redirect** — needs one-request
-   state (session or one-shot cookie).
-3. **`Request` niceties** — `method()`, `post()` wrappers for testability;
-   `getInput()`/`getPayload()` already cover JSON bodies.
-4. **Form-created content** — a POST that writes a page into `routes/` is the
-   "runtime content writes" future in `index-freshness.md`: Garner owns the
-   write, so it invalidates the index inline. File uploads would flow into the
-   page-owned-assets media model.
-5. **Named form actions (SvelteKit-style `?/action`) vs. single-controller
-   method branching** — branching is the simplicity-bias default until a real
-   site proves it insufficient.
-
-First real test candidate: a contact form on a consumer site, built with nothing
-but a `+controller.php` and `$_POST`, to validate assumption #1 before touching core.
-
-## 2026-07-23 — Image dimensions are hand-maintained in sidecar files
-
-Surfaced while building a consumer site. `routes/hero.webp.json`, the sidecar for
-`hero.webp`, hardcodes `width`/`height` by hand:
-
-```json
-{ "alt": "", "width": 3200, "height": 1800 }
-```
-
-These exist only so the template can set `<img width height>` for layout
-stability — they are a fact about the file, not authored data, and nothing
-keeps them honest: swap in a differently-sized `hero.webp` and the sidecar
-silently lies until someone notices the shift on page load.
-
-Reinforces O6 in `media-handling.md` ("richer image metadata (dimensions)"),
-currently marked low priority. Not hypothetical — it's the shape every image
-sidecar takes in a real site, so worth another look now that a consumer site
-has hit it. `File` could plausibly compute and cache `width()`/`height()`
-itself (via `getimagesize()` or an image library) rather than trusting a
-value an author typed once and never revisits.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-23 — Plain-text endpoints are more ceremony than payload
-
-Surfaced while building `robots.txt`, `sitemap.txt`, and `humans.txt` for the
-same consumer site — three `+controller.php` endpoints, same shape each time:
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use Garner\Content\Page;
-use Garner\Content\Site;
-use Garner\Core\Application;
-use Garner\Render\RenderedResponse;
-
-return static function (Page $page, Site $site, Application $app): RenderedResponse {
-    $lines = [/* ... */];
-
-    return RenderedResponse::text(implode("\n", $lines) . "\n");
-};
-```
-
-Two things repeat identically across all three, for content that's a handful of
-lines each: the six-line header (`declare(strict_types=1)` + four `use` imports
-
-- the closure signature), and `implode("\n", $lines) . "\n"` to join and
-  terminate. None of the three touch `$page` or `$app` — they're declared only
-  because the callable contract is positional (`Page, Site, Application`) and
-  `$site` can't be reached without declaring the parameters ahead of it.
-
-Three real files, identical unused params, identical manual join — a rule-of-
-three case for _something_, though what's genuinely unclear. Candidates worth
-imagining rather than committing to: a `RenderedResponse::lines(array $lines)`
-that folds the join/trailing-newline idiom in; reflection-based parameter
-binding so a controller can declare only the arguments it uses instead of a
-fixed positional prefix. Neither is obviously right — the second in particular
-cuts against "simple, inspectable" if it makes the calling contract implicit.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-24 — Every app rebuilds the same two test-support classes
-
-Surfaced while building a client app (private repository) — a multi-step
-signup flow, and the first Garner app with a serious test suite. Its offline
-HTTP-level suite rests on two support classes, and neither contains anything
-app-specific:
-
-- **`AppFactory`** — boot a real `Application` against the project's own
-  `routes/`, `app/`, and `config/`: `ConfigLoader::loadMany()` over core +
-  project config, dotenv, and a `putenv('MAILER_DSN=null://null')` guard so
-  no test can trigger a real SMTP send.
-- **`BrowserSession`** — drive a sequence of requests through one shared
-  in-process session: `withRequest()` around `publicSite()->respond()`, plus
-  a manual `attachSessionCookie()` after each dispatch so session writes
-  persist exactly the way `Router::emit()` persists them.
-
-The payoff argues for itself: 26 tests driving the real routes end to end in
-~60ms — no server, no browser, no mocks. But building `BrowserSession`
-required knowing engine internals no site author should have to discover
-(that `attachSessionCookie()` is the persistence seam; the `respond()`
-path/query/body contract). The seams themselves
-(`withRequest`/`withSession`/`withStore`) are core API; the harness built on
-them is currently userland folklore. The next app will copy-paste these two
-files, and drift begins.
-
-Candidate: a `Garner\Testing` namespace shipping both, or at minimum a
-documented recipe in `llms.txt`. Highest-leverage item on this list — it
-turns the engine's best property into something every site gets on day one.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-24 — config() returns mixed, so every read is a cast
-
-Surfaced while building the same client app. Every config consumer opens with
-a cast: `(string) $app->config('mail.dsn')`,
-`(array) $app->config('notify.recipients')`,
-`rtrim((string) $app->config('api.base_url'), '/')` — a dozen occurrences
-in one app, each papering over `mixed`. The engine does the same dance
-internally (`is_string($configured) && $configured !== ''` in
-`sessionCookieName()`, `sessionLifetime()`, `storePath()`, …). The failure
-mode is silent: a misconfigured value coerces to `""` or `[]` and surfaces
-later as puzzling behavior instead of failing loudly at the read.
-
-Candidates: typed accessors in the `config()` family — e.g.
-`$app->config()->string('mail.dsn')` / `->stringList(...)` / `->int(...)` —
-which delete the cast at every call site and turn a wrong shape into an
-immediate, named error. A boot-time config schema would be the heavier
-alternative; probably over-machinery for the same payoff.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-24 — Absolute URLs with query strings are hand-assembled
-
-Surfaced while building the same client app. Its most security-sensitive URL
-— an emailed link carrying a one-time token — is built by string
-concatenation:
-
-```php
-$path = '/' . trim((string) $app->config('flow.confirm_path'), '/');
-$url = $app->siteUrl() . $path
-    . '?' . http_build_query(['uuid' => $uuid, 'secret' => $token], '', '&', PHP_QUERY_RFC3986);
-```
-
-This is the 2026-07-02 finding ("Endpoints cannot reference each other's
-URLs") grown a second dimension: not just base-URL + path composition, but
-query-string encoding, where a subtle mistake breaks a link a human never
-retypes. The `site.url(path)` helper imagined there would now want a query
-argument — `$app->url($path, ['uuid' => ..., 'secret' => ...])` — completing
-the `url()`/`path()` family with the one composition apps actually perform.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-24 — The validator-to-ActionResult marriage repeats verbatim
-
-> Status: **implemented (2026-08-03).** `ActionResult::invalid()` now supplies
-> the Garner-side handoff described below. Validate-and-transform remains a
-> separate `lemmon/validator` concern.
-
-Surfaced while building the same client app. Every validated form does the
-same handoff, roughly eight times across two actions:
-
-```php
-[$valid, $data, $errors] = $schema->tryValidate($input);
-
-if (!$valid) {
-    return ActionResult::failure(['values' => $data, 'errors' => $errors], fragment: 'x');
-}
-```
-
-Both halves are ours (`lemmon/validator`, Garner), so the seam is designable:
-e.g. `ActionResult::invalid($errors, values: $data, fragment: ...)` as sugar
-for the shape templates already expect.
-
-A second finding from the same seam: a validation step that _derives_ a value
-has no way to hand it back. The phone field parses into a normalized value
-plus a country, and the action smuggles the result out of `satisfies()`
-through a by-reference closure capture, then re-pipes it in. A
-validate-and-transform step that can fail (a `map` whose exception/null means
-invalid) would make that pattern honest — that one is `lemmon/validator`
-roadmap rather than Garner's.
-
-The Garner-side handoff is implemented; the validator transformation question
-remains open on its own roadmap.
-
-## 2026-07-24 — One page, one POST: multi-step flows multiplex intents by hand
-
-Surfaced while building the same client app. Its confirmation page is a
-state-machine wizard — OTP resend, OTP verify, details, completion — and
-because a page has exactly one `+action.php`, all four intents share one
-317-line closure branching on a hidden `intent` field.
-
-This is the real-world data point the 2026-07-02 open question #5 anticipated
-("named actions vs. single-controller branching — branching is the
-simplicity-bias default until a real site proves it insufficient"). Verdict
-so far: branching _worked_ — splitting intents into separate endpoint routes
-was considered and rejected, because endpoints would forfeit the fragment
-re-render machinery that makes failures swap in place. So multiplexing is the
-natural shape, not a workaround. But it produced the largest file in the app,
-and nothing documents the idiom.
-
-Candidates: document a dispatch-table pattern (an `intent => callable` map of
-named functions in the action file) before reconsidering SvelteKit-style
-`?/action` named actions in core. The pattern answer preserves "one page, one
-POST surface" and costs nothing; the core answer should wait for a second app
-to hit the same wall.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-24 — error_log() is the whole operational logging story
-
-Surfaced while building the same client app. It talks to three external
-systems and records failures through ten `error_log()` calls, each inventing
-its own context format — `"failed for [{$uuid}]"` here, prefix-colon there.
-For a content site that is fine and appropriately zero-machinery. For an app
-flow, the operational questions arrive quickly ("which submissions failed the
-external check this week?") and unstructured strings in the SAPI log can't
-answer them.
-
-Candidates: a blessed userland pattern first (one small `Log` helper per
-project, documented); a minimal `$app->log()` writing structured lines under
-`storage/` only if a second app confirms the need. Monolog-by-default would
-be off-brand — but the absence of any seam means every app's observability
-starts from zero.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-26 — Static asset cache busting is a recurring, forgotten need
-
-> Status: **shipped (2026-11-26).** Built in as the `asset()` Twig function
-> ([#13](https://github.com/lemmon/garner-cms-php/issues/13)): a content hash
-> in the filename (`main.<hash>.css`), served from the original file by Garner
-> when the web server finds no such file. See "Static files in `public/`" in
-> `docs/media-handling.md` for why it isn't a copy under `/media/`. The entry
-> below is kept as the record of why it was needed.
-
-Surfaced while building a client site, but not new there either: its own
-`ROADMAP.md` already had "asset URL cache busting … prefer a Garner helper
-when available" written down from an earlier pass, forgotten until it
-resurfaced in review. The underlying need — compiled CSS/JS need a versioned
-URL so browsers don't serve stale bytes after a redeploy — predates Garner:
-every Kirby site the same author built solved this the same way, ad hoc, per
-site, because Kirby doesn't ship it by default either.
-
-The workaround this time: a site-level `asset()` Twig helper (`app/twig.php`)
-appending `?v=<filemtime>` to `/assets/main.css|js`, plus extending the
-`/media/` immutable `Cache-Control` block in `.htaccess` to also cover
-`/assets/`. Four lines, no core change.
-
-Adjacent to O3 in `media-handling.md`, but not the same problem: O3 is about
-addressing loose, non-page-owned _content_ files (a logo, a shared graphic)
-published at request time through `MediaPublisher`. Compiled CSS/JS is
-deploy-time build output that already lives inside `public/` and is
-referenced on every single page — routing it through the same
-publish-on-first-render mechanism would import O1's "cache skips PHP" risk
-site-wide instead of scoped to one image. If this becomes a Garner concern,
-it's likely its own small mechanism (an `asset()` helper reading a runtime
-hash/mtime, or a bundler-emitted manifest for sites that have one), not an
-extension of O3.
-
-Not hypothetical, and not a first occurrence: this is at least the second or
-third Garner site to need it, and the author expects every public-facing
-(non-API) Garner site to need it going forward. Worth weighing against the
-"wait for a second site" default this log otherwise uses — the recurrence
-evidence already exists, just scattered across per-site ad hoc workarounds
-instead of one place.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-07-26 — No way to resolve an arbitrary path or ancestor page from templates
-
-> Status: **partially implemented (2026-08-07).** `Page::parent()` and
-> `Page::ancestors()` now cover structural upward traversal. Generic resolution
-> of an unrelated route path from templates remains open.
-
-Surfaced while building a case-study subpage on the author's own portfolio
-site. The page needed a breadcrumb trail (home / section / current),
-including the case where an intermediate path segment (e.g. `/work`) groups
-pages but is not itself a page — no `+page.json` there, so it should render
-as plain label text instead of a dead link.
-
-`Page` exposes `children()` and `index()` but no `parent()` or `ancestors()`.
-`Site` exposes `findById()` for stable-id lookups but nothing to resolve an
-arbitrary route path to a `Page` — that capability exists only on
-`Pages::find()`, and templates never receive `Pages` itself, only `Page` and
-`Site`.
-
-The workaround: a one-line Twig function in `app/twig.php`
-(`find_page(path) => $app->pages()->find($path)`, i.e. hand-exposing
-`Pages::find()` to templates) plus a hand-rolled Twig macro that splits
-`page.path()` into segments, walks each cumulative prefix through
-`find_page()`, and falls back to a humanized slug when a segment resolves to
-nothing. Four lines in `twig.php`, about thirty in the macro — but every site
-that wants breadcrumbs, a "next/previous in section" link, or any other
-structural navigation will reinvent this same walk.
-
-Candidates: `Page::parent(): ?Page` and `Page::ancestors(): PageCollection`
-(mirroring the existing `children()`/`index()` shape), backed by the
-`parent_path` column `ContentIndex` already stores internally but never
-surfaces. A generic `Site::find(path): ?Page` (or exposing `Pages` itself to
-templates) would additionally cover cases `ancestors()` doesn't, like
-resolving a sibling or an unrelated reference path.
-
-The ancestor half is implemented. A generic `Site::find(path)` remains deferred
-until a concrete use beyond structural traversal justifies it.
-
-## 2026-07-26 — Drafts have no preview path, not even for the author
-
-> Status: **implemented (2026-08-09).** A page can set `draft_preview` in
-> `+page.json`; a request supplying the same value as `?preview=` is served
-> the page (with `X-Robots-Tag: noindex`) instead of the public 404. See
-> `README.md` ("Draft preview links") and the `page:preview` CLI command. The
-> mechanism deliberately stayed simple — a plain, reusable string compared
-> with `hash_equals()`, no hashing, no session/cookie exchange — because the
-> real requirement turned out to be "keep it out of casual reach and search
-> engines," not protecting sensitive data. In scope: a page that is itself
-> `draft: true`. Out of scope, as originally written below: a page hidden only
-> by cascade from a draft ancestor has no `draft_preview` of its own to check.
-
-Surfaced while building a case-study subpage intentionally not ready to link
-or index yet. `draft: true` looked like the right fit, until previewing it
-meant editing `+page.json` to `false`, running `reindex`, loading the page,
-then reverting and reindexing again to hide it — every time.
-
-The reason: `ContentIndex::dirForPath()` runs
-`WHERE path = :path AND draft = 0` unconditionally, and it is the one code
-path `Pages::find()` uses to resolve a single page, which is in turn the one
-code path `PublicSite::respond()` uses for every request. There is no
-bypass — no query param, no session flag, no config toggle — so a draft page
-404s for everyone, including whoever wrote it. `children(drafts: true)` and
-`index(drafts: true)` exist for listings, but the single-page lookup a real
-preview link would need has no equivalent parameter.
-
-This is the concrete case behind the open question already sitting in this
-doc's first entry ("How are validation, previews, drafts, approvals, and
-publishing handled?"). The answer so far, in practice: don't use `draft` for
-anything you need to look at before launch. That's a bigger gap than it
-sounds — "write it, preview it, then decide when to make it public" is close
-to the default authoring loop for a one-person or agent-assisted site, and
-today it's unsupported.
-
-Candidates: a signed preview token or a `?preview=1` query param gated by a
-config secret, honored only inside `Pages::find()`'s draft check; or a
-`preview: true` request-scoped flag threaded through from a dedicated
-`+preview` route or CLI command. Either restores "draft = hidden from the
-public, visible to the author" without weakening the public-facing 404.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-08-09 — Comprehensive documentation belongs on Garner's site
-
-The README currently carries installation, concepts, API orientation, and usage
-examples because no fuller documentation home exists yet. It is already larger
-than the eventual repository front door should be.
-
-The direction is to publish the complete Garner API and concept documentation on
-`garnerphp.com`. Until that site is ready, keep necessary guidance in the README
-but avoid expanding every implementation detail into a long-form section.
-`llms.txt` should remain the short, practical guide for agents building with
-Garner. Once the site is complete, the README can be reduced to orientation,
-quick start, and links to the canonical documentation.
-
-## 2026-08-09 — Browsing drafts locally still means per-page setup
-
-`children(drafts: true)`/`index(drafts: true)` (see the cascade entry above)
-let a template list draft pages, but clicking through any of them still 404s
-unless that specific page has `draft_preview` set (README, "Draft preview
-links") or a one-time `garner page:preview --open` link is live for it. Both
-now exist and cover "hand a link to a client" and "pop one specific page open
-for myself," but neither answers the plainer local-dev complaint: browsing an
-entire WIP subtree by clicking around a `drafts: true` listing, the way you'd
-browse the published site, without touching `+page.json` or minting a token
-per page first.
-
-The instinct to reach for `debug` here is understandable but wrong, for a
-sharper reason than "it's a different concern": `debug`'s only "default on"
-path is `Env::isLocalhost()` (`src/Support/Env.php`), which reads
-`SERVER_NAME`/`HTTP_HOST` — both client-supplied. A request claiming
-`Host: localhost` against a real, non-loopback deployment would satisfy that
-check. Low stakes for `debug` (it only changes error verbosity), but content
-visibility is exactly the kind of thing that must never ride on a
-request-controllable or environment-inherited signal — `CHANGELOG.md`'s 0.4.1
-entry is this project's own precedent: a `.env` without `APP_ENV` set already
-once let a config default silently cross from local into a real deploy.
-
-Direction: a config flag in the same family as `app.debug`/`app.url` —
-`app.preview.drafts`, read from `APP_PREVIEW_DRAFTS` via `Env::get()` — but
-unlike `debug`, defaulting to off with **no host-based fallback at all**.
-Explicit opt-in only. When true, the single-page lookup that already backs
-`draft_preview` and `--open` (`PublicSite::resolvePreview()`) would treat
-every draft as viewable with no token check, still tagged
-`X-Robots-Tag: noindex`. That also happens to make an existing
-`children(drafts: true)` listing fully clickable for free — the fix for the
-single-page gate turns out to be the fix for the listing friction too, no
-separate mechanism needed.
-
-`garner serve --preview-drafts` is the proposed ergonomic entry point: a CLI
-command that starts the built-in dev server with that flag set for the
-process's lifetime. But the flag is the actual mechanism, not the command —
-it's already usable today, without `garner serve` existing, as
-`APP_PREVIEW_DRAFTS=1 composer start` (composer.json's existing `start`
-script just runs `php -S localhost:8040 -t public boot/server.php`; the env
-var rides along into that process the same way `APP_DEBUG` already does).
-`garner serve` would only add discoverability and a memorable flag over that.
-
-Open questions:
-
-- Does `garner serve` replace `composer start` as the documented way to run
-  the dev server, or coexist alongside it? Two ways to start the same server
-  risks drift.
-- Should `garner serve` pass through port/host/other `php -S` options, or
-  stay a thin, opinionated wrapper?
-- Exact config key/env var naming — `app.preview.drafts` / `APP_PREVIEW_DRAFTS`
-  used above are working names, not settled, though `app.preview.*` is now a
-  real namespace (`app.preview.open_ttl` backs `--open`'s token lifetime), so
-  nesting this alongside it is likely the right call.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-08-09 — Preview tokens don't survive redirects
-
-Flagged by automated review on the `draft_preview`/`--open` PR: `?preview=`
-only ever reaches `PublicSite::resolvePreview()` on the exact request that
-carries it. The one place a redirect re-attaches it is the canonical-path
-redirect inside `respond()`, which re-appends `$query` verbatim by
-construction. A PRG redirect from `respondWithAction()` (`$result->location()`,
-the action's own success target) or a controller-returned redirect carries no
-such guarantee — neither knows or cares about the preview mechanism, so
-`?preview=` is simply absent from the next request. Concretely: submit a form
-on a previewed draft page and the success redirect 404s, even though the POST
-itself succeeded.
-
-Considered and rejected for now: threading the token through every
-redirect-producing path (actions, controllers) so it rides along
-automatically. That's real surface area — both are userland-facing contracts
-(`ActionResult`, controller returns) that would need to either special-case
-"was this request a preview" or have Garner rewrite their `Location` header
-after the fact — for a feature whose whole premise is deliberately low-stakes
-(see the 2026-07-26 entry above: reused, human-typed phrases are fine,
-`hash_equals()` is the only real defense in depth). A cookie- or
-session-backed "preview mode" would sidestep the redirect problem entirely,
-but that's the same added machinery (session store engagement, a second
-credential lifecycle) already weighed and deliberately left out when this
-shipped — the token-on-the-URL design was chosen knowing it's a fit for
-_reviewing_ an unpublished page, not for exercising interactive flows on one.
-
-Accepted as a known boundary, not a bug: re-appending `?preview=` by hand (or
-minting a fresh `--open` link) covers the rare case of needing to keep
-navigating a previewed draft after a redirect drops the token.
-
-A related but distinct issue _was_ fixed in the same pass: the canonical-path
-redirect (trailing slash) inside `respond()` is the one redirect that
-deliberately does carry `?preview=` forward — but `resolvePreview()` was
-consuming a `--open` token during the pass that merely decides whether to
-redirect, so the token was already spent by the time the redirected request
-(the one actually meant to use it) arrived. Fixed by threading whether the
-current request is already canonical through to the ephemeral-token check, so
-consumption only happens on the request that's actually served.
-
-Not fixed, and not planned: `get()` then `remove()` in that same check isn't
-atomic, so two concurrent requests for the same `--open` link (e.g. a
-double-click, or a browser prefetch) could both pass the check before either
-removes the row, both getting served. `Cache` has no atomic take/consume
-primitive to fix this properly, and building one is real new surface for a
-race whose worst outcome is the token's own holder seeing the same local page
-twice instead of once — no cross-user exposure, no privilege gained. Revisit
-only if `Cache` grows an atomic primitive for an unrelated reason.
-
-Not planned; recorded so the gap is a decision, not an accident.
-
-## 2026-11-05 — Trailing slashes stay a single hard-coded form
+## Findings from real sites
+
+From July 2026 on, this log records gaps found while building real sites on
+Garner. Open findings now live in GitHub issues, which hold the full evidence
+and candidate designs; each entry below keeps only the date, the gist, and the
+link. Entries that were decided rather than deferred keep their reasoning here.
+
+### 2026-07-02 — Endpoints cannot reference each other's URLs
+
+A `/robots.txt` controller hand-composes `$site->url() . '/sitemap.txt'`,
+because endpoints are invisible to traversal by design. Tracked with the
+2026-07-24 query-string finding in
+[#17](https://github.com/lemmon/garner-cms-php/issues/17).
+
+### 2026-07-02 — Form submissions / POST handling
+
+Superseded: the action layer shipped on 2026-07-05. See
+`docs/form-actions-next-steps.md`. CSRF became the stateless origin check,
+flash state became sessions (`docs/sessions-next-steps.md`), and controller
+POST branching gave way to a dedicated `+action.php`.
+
+### 2026-07-23 — Image dimensions are hand-maintained in sidecar files
+
+Every image sidecar hardcodes `width`/`height`, and nothing keeps them honest
+when the file changes.
+[#36](https://github.com/lemmon/garner-cms-php/issues/36).
+
+### 2026-07-23 — Plain-text endpoints are more ceremony than payload
+
+Three `robots.txt`-style endpoints repeat the same header, unused positional
+parameters, and join idiom.
+[#18](https://github.com/lemmon/garner-cms-php/issues/18).
+
+### 2026-07-24 — Every app rebuilds the same two test-support classes
+
+A client app's offline HTTP suite rests on an `AppFactory` and a
+`BrowserSession` with nothing app-specific in them. The highest-leverage item
+in this log. [#15](https://github.com/lemmon/garner-cms-php/issues/15).
+
+### 2026-07-24 — config() returns mixed, so every read is a cast
+
+[#16](https://github.com/lemmon/garner-cms-php/issues/16).
+
+### 2026-07-24 — Absolute URLs with query strings are hand-assembled
+
+An emailed one-time-token link is built by concatenation and
+`http_build_query()`. [#17](https://github.com/lemmon/garner-cms-php/issues/17).
+
+### 2026-07-24 — The validator-to-ActionResult handoff repeats verbatim
+
+Implemented on 2026-08-03 as `ActionResult::invalid()`. A narrower friction
+from the same form belongs to the `lemmon/validator` roadmap, not Garner's.
+Ordinary transformations already return their result (`transform()` feeds
+`tryValidate()`'s values). The gap is a `satisfies()` predicate that parses a
+value to decide validity, such as a phone number, and can't also return the
+parsed result, so the action captured it through a by-reference closure.
+
+### 2026-07-24 — One page, one POST: multi-step flows multiplex intents by hand
+
+A four-intent wizard page shares one 317-line action that branches on a hidden
+`intent` field. Branching worked. Endpoint-per-intent was rejected at the time
+because it forfeited fragment re-renders. Since then an endpoint with its own
+`+template.twig` can return `ActionResult::failure(..., fragment:)` too;
+splitting would still lose automatic access to the original page's template.
+[#19](https://github.com/lemmon/garner-cms-php/issues/19).
+
+### 2026-07-24 — error_log() is the whole operational logging story
+
+[#20](https://github.com/lemmon/garner-cms-php/issues/20).
+
+### 2026-07-26 — Static asset cache busting is a recurring, forgotten need
+
+Shipped on 2026-11-26 as the `asset()` Twig function
+([#13](https://github.com/lemmon/garner-cms-php/issues/13)). Every Garner
+site, and every Kirby site the same author built before, had solved it ad hoc.
+See "Static files in `public/`" in `docs/media-handling.md` for why it versions
+files in place instead of copying them under `/media/`.
+
+### 2026-07-26 — No way to resolve an arbitrary path or ancestor page from templates
+
+The breadcrumb case shipped on 2026-08-07 as `Page::parent()` and
+`Page::ancestors()`. Generic path resolution is deferred:
+[#21](https://github.com/lemmon/garner-cms-php/issues/21).
+
+### 2026-07-26 — Drafts have no preview path, not even for the author
+
+Implemented on 2026-08-09: a page's `draft_preview` value, supplied as
+`?preview=`, serves the draft with `X-Robots-Tag: noindex` (README, "Draft
+preview links"; `page:preview` in the CLI). It deliberately stayed simple: a
+plain, reusable string compared with `hash_equals()`, with no hashing and no
+session or cookie exchange. The real requirement turned out to be "keep it out
+of casual reach and search engines", not protecting sensitive data. A page
+hidden only by cascade from a draft ancestor doesn't inherit the ancestor's
+token, but it can be previewed with a `draft_preview` of its own or a
+`page:preview --open` link, without publishing the ancestor.
+
+### 2026-08-09 — Comprehensive documentation belongs on Garner's site
+
+[#23](https://github.com/lemmon/garner-cms-php/issues/23).
+
+### 2026-08-09 — Browsing drafts locally still means per-page setup
+
+An explicit opt-in flag, never tied to `debug`'s host-based default.
+[#22](https://github.com/lemmon/garner-cms-php/issues/22).
+
+### 2026-08-09 — Preview tokens don't survive redirects
+
+`?preview=` reaches `PublicSite::resolvePreview()` only on the request that
+carries it. The canonical-path redirect in `respond()` re-appends the query by
+construction. An action's PRG redirect or a controller-returned redirect does
+not, so submitting a form on a previewed draft lands on a 404 even though the
+POST succeeded.
+
+Accepted as a known boundary, not a bug. Threading the token through every
+redirect-producing path would touch two userland contracts (`ActionResult`,
+controller returns) for a deliberately low-stakes feature. A cookie- or
+session-backed preview mode would sidestep it, but that is the machinery left
+out when the feature shipped. The token-on-the-URL design fits _reviewing_ an
+unpublished page, not exercising interactive flows on one. Re-append
+`?preview=` by hand or mint a fresh `--open` link.
+
+Fixed in the same pass: `resolvePreview()` consumed a `--open` token while only
+deciding whether to redirect to the canonical path, so the redirected request
+found it spent. Consumption now happens only on the request that is served.
+
+Not fixed: the `get()` then `remove()` check isn't atomic, so two concurrent
+requests for one `--open` link (a double-click, a browser prefetch) can both be
+served. `Cache` has no atomic take primitive, and the worst outcome is the
+token's own holder seeing their page twice. Revisit only if `Cache` grows such
+a primitive for another reason.
+
+### 2026-11-05 — Trailing slashes stay a single hard-coded form
 
 Question raised while closing the custom-routes gap (issue #9): should a site be
 able to choose URLs with a trailing slash (`/about/`) instead of Garner's form
 without one (`/about`)? No current site needs it, so the answer for now is no.
 This entry records why, and what an option would look like if one ever does.
 
-### Where Garner stands
+#### Where Garner stands
 
 Every route is canonical without a trailing slash, the root `/` excepted
 (`RoutePath::normalize()`). A request that differs from a routable path only by
@@ -906,7 +515,7 @@ of a draft or a missing page is a plain `404`, never a hint. `308` rather than
 lives in PHP, so it is the same under Apache, nginx, Caddy, and `php -S`, with
 no server rewrite rules to copy.
 
-### How other tools approach it
+#### How other tools approach it
 
 A survey from memory, to inform the choice rather than as a reference; check
 current documentation before quoting any detail.
@@ -926,7 +535,7 @@ current documentation before quoting any detail.
   `GET`/`HEAD`.
 - **A site-wide setting with built-in redirects.** Next.js
   (`trailingSlash: true/false`, `308`), SvelteKit (`'never' | 'always' |
-  'ignore'`, settable per route or layout), Astro and Gatsby (the same three
+'ignore'`, settable per route or layout), Astro and Gatsby (the same three
   values). The per-route control in SvelteKit, and the slashed default in
   static generators such as Hugo, follow from static output: a page written as
   `about/index.html` is a directory, and servers add the slash to directories.
@@ -935,7 +544,7 @@ Garner already matches the second group and the `'never'` default of the
 third: one form, a method-preserving redirect, and (like `APPEND_SLASH`) a
 redirect only when its target exists.
 
-### If an option is ever needed
+#### If an option is ever needed
 
 The likely trigger is migrating a site whose existing URLs end in a slash
 (WordPress's default permalinks, a static-site export) without breaking inbound

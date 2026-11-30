@@ -4,12 +4,8 @@
 > engine/schema changes now self-heal via a `schema_version` marker (below) —
 > closing the gap this doc originally recorded.
 
-This is a design + decision record, distinct from `brainstorming.md` (an early,
-fluid idea log). It expands on the "Routing index" section of the README, which
-covers the basics: routes resolve through a derived SQLite index at
-`runtime/index.sqlite`; the files are canonical and the index is a rebuildable
-cache; freshness follows `app.debug` and is overridable with `app.index.mode`
-(`scan` / `locked`); rebuild manually with `php bin/garner reindex`.
+A design + decision record expanding on the README's "Routing index" section,
+which covers the basics (`runtime/index.sqlite`, `app.index.mode`, `reindex`).
 
 ## Two kinds of staleness
 
@@ -29,7 +25,7 @@ trigger only where it cannot detect the change without paying to scan.**
 
 ## Engine / schema staleness — closed
 
-The stored fingerprint is **content-only** (`dir:mtime` pairs), so an upgrade that
+The stored fingerprint is **content-only** (derived from the indexed rows), so an upgrade that
 changes the schema while the content is byte-identical would not be detected by the
 fingerprint alone:
 

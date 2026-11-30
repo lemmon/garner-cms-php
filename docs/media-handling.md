@@ -6,8 +6,7 @@
 > system up front.
 
 This document is a design + decision record, distinct from `brainstorming.md` (which
-is an early, fluid idea log). It supersedes the single open question about media in
-that document.
+is an early, fluid idea log).
 
 ## What "media" means here
 
@@ -137,45 +136,24 @@ belongs in `routes/` (or the O3 loose container), not in `public/`.
 - `Garner\Content\MediaPublisher` — publishes a file into `public/media/<hash>/` and
   returns its URL; wired through `Application::mediaPublisher()`.
 
-## Open questions (deferred — iterate)
+## Open questions
 
-- **O1 — Cache that skips PHP.** With a full-page cache / reverse proxy in front, a
-  cache hit serves HTML without running PHP, so a lazy `url()` publish never fires and
-  the referenced file may be missing. The fix is to make the public URL fully
-  deterministic and materialise files at a media endpoint on first request (the same
-  mechanism we want for thumbnails), so cached HTML still resolves. Not built yet.
-- **O2 — Garbage collection.** Renamed/deleted files and removed pages leave published
-  copies and (future) derivatives behind. Content-hash naming makes stale entries
-  harmless but disk still grows. Decide between pruning during `reindex`, a
-  `media:clean` command, or accepting growth.
-- **O3 — Loose / site-level assets.** Files in a non-page container (a directory with
-  no `+page.json`, e.g. `routes/assets/`) belong to no page. Decide the addressing
-  API: path-addressed (`site.file('assets/logo.svg')`) and/or id-addressed
-  (`site.findFile(id)`). Note: a page's directory at the tree root is also the home
-  page's directory, so root-level loose files are inherently home-owned.
-- **O4 — Private / streamed files.** A first-class streaming lane for files that must
-  not be published — a `RenderedResponse::file()` (correct content type + HTTP range
-  support) returned from a controller after an access check.
-- **O5 — Thumbnails / transforms.** On-demand derivatives generated at a media
-  endpoint. Two viable gates, both of which close the `?w=9999` denial-of-service hole:
-  a persisted job/manifest file (inspectable, fits the agent-first thesis) or a signed
-  transform URL (stateless). Undecided.
-- **O6 — More formats and conveniences.** Whether `.txt` should ever be an asset
-  rather than content; a convenience like `file.alt()`; richer image metadata
-  (dimensions) — currently hand-typed into every image sidecar (`width`/`height`
-  in `hero.webp.json`), see `brainstorming.md` 2026-07-23. Was low priority;
-  worth reconsidering now that a consumer site has hit it.
-- **O8 — Case-mismatched sidecar basenames.** `file()` now matches the exact on-disk
-  name, and `File::sidecarPath()` matches the asset basename exactly, but
-  `isAssetSidecar()` (loader/validator) still leans on `is_file`, which is
-  case-insensitive on macOS/Windows. So a sidecar named with different basename casing
-  than its asset (`PHOTO.JPG.JSON` next to `photo.jpg`) can be skipped from content yet
-  not found as metadata on those filesystems. Exotic (needs deliberate mis-casing); the
-  fix mirrors `file()`'s exact-entry check inside `isAssetSidecar`.
-- **O7 — Defence in depth for the media root.** The executable-suffix blocklist is the
-  code-level guard (every dot-separated suffix is checked, so `avatar.php.jpg` is
-  refused too); the deeper fix is ensuring `public/media/` never executes scripts at
-  all (a generated `.htaccess` / server snippet, ties into deployment hardening). Also
-  unhandled: client-side execution from `.svg`/`.html` served on-origin (a stored-XSS
-  vector) — mitigated by `Content-Disposition`/CSP or sanitising, not by blocking, since
-  SVG-as-image is a primary use. Decide if/when these matter.
+Each is tracked in its own GitHub issue, which holds the options:
+
+- **O1 — Cache that skips PHP.** A page cache serves HTML without running PHP,
+  so a lazy `url()` publish never fires; materialize files at a media endpoint
+  instead. [#31](https://github.com/lemmon/garner-cms-php/issues/31)
+- **O2 — Garbage collection** of stale published copies.
+  [#32](https://github.com/lemmon/garner-cms-php/issues/32)
+- **O3 — Loose / site-level assets** that belong to no page.
+  [#33](https://github.com/lemmon/garner-cms-php/issues/33)
+- **O4 — Private / streamed files** (`RenderedResponse::file()`).
+  [#34](https://github.com/lemmon/garner-cms-php/issues/34)
+- **O5 — Thumbnails / transforms**, which need O1's endpoint.
+  [#35](https://github.com/lemmon/garner-cms-php/issues/35)
+- **O6 — Conveniences**: computed image dimensions, `file.alt()`, `.txt` as an
+  asset. [#36](https://github.com/lemmon/garner-cms-php/issues/36)
+- **O7 — Defence in depth for the media root**, server- and client-side.
+  [#37](https://github.com/lemmon/garner-cms-php/issues/37)
+- **O8 — Case-mismatched sidecar basenames** on case-insensitive filesystems.
+  [#38](https://github.com/lemmon/garner-cms-php/issues/38)

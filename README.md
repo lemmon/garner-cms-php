@@ -784,6 +784,81 @@ handler receives no method information and can return a response for any
 verb, including `PUT`/`DELETE`/etc. — so it gets no automatic `405` and is
 the site builder's own responsibility to restrict, if it should be.
 
+### Several forms on one page
+
+A page has one `+action.php`, so a page with several forms (confirm a code, or ask
+for a new one) tells them apart with a field of its own, here called `intent`:
+
+```twig
+{% block verify_form %}
+  <form method="post" hx-post="{{ page.path }}" hx-swap="outerHTML">
+    <input type="hidden" name="intent" value="verify">
+    {% if form.code_error is defined %}<p class="error">{{ form.code_error }}</p>{% endif %}
+    <input name="code" value="{{ form.code ?? '' }}">
+    <button>Confirm</button>
+  </form>
+{% endblock %}
+
+<form method="post">
+  <input type="hidden" name="intent" value="resend">
+  <button>Send a new code</button>
+</form>
+```
+
+Keep one handler per intent in a map, and let the action only pick one:
+
+```php
+<?php // routes/confirm/+action.php
+
+use Garner\Render\ActionResult;
+
+$intents = [
+    'verify' => static function ($request, $page, $site, $app): ActionResult {
+        $code = trim((string) ($request->form()['code'] ?? ''));
+
+        if (preg_match('/^\d{6}$/', $code) !== 1) {
+            return ActionResult::failure(
+                ['code_error' => 'Enter the 6-digit code.', 'code' => $code],
+                fragment: 'verify_form',
+            );
+        }
+
+        // ... check the code ...
+
+        return ActionResult::redirect('/confirm/done');
+    },
+    'resend' => static function ($request, $page, $site, $app): ActionResult {
+        // ... send a new code ...
+
+        $app->session()->flash('notice', 'We sent you a new code.');
+
+        return ActionResult::redirect($page->path());
+    },
+];
+
+return static function ($request, $page, $site, $app) use ($intents): ActionResult {
+    $intent = $request->form()['intent'] ?? null;
+    $handler = is_string($intent) ? $intents[$intent] ?? null : null;
+
+    return $handler !== null
+        ? $handler($request, $page, $site, $app)
+        : ActionResult::failure([], status: 400);
+};
+```
+
+- **Look the handler up in the map.** Never call a function or method named by the
+  submitted value. An intent that isn't in the map, or isn't a string, gets a `400`.
+- **Use closures, not declared functions.** Garner loads the file each time it runs
+  the action, so a `function verify() {}` in it is a fatal error the second time in
+  one PHP process, as in a test that submits the form twice.
+- **Give each form its own block and error keys.** `form` is shared by the whole
+  page, so a plain `error` would show up in every form that prints it.
+- **Move handlers out when the file gets long.** An invokable class in `app/src/`
+  fits the same map: `'verify' => new App\Confirm\VerifyCode()`.
+
+A form that appears on many pages, such as a newsletter signup in the footer, is
+better off with an action-only endpoint of its own (see the next section).
+
 ### Action-only endpoints
 
 A directory with `+action.php` and neither an entry file nor `+controller.php`
@@ -891,7 +966,7 @@ return ActionResult::redirect('/subscribe/thanks');
 
 ```php
 // routes/subscribe/thanks/+controller.php
-return static fn(Request $request, Page $page, Site $site, Application $app): array => [
+return static fn(Page $page, Site $site, Application $app): array => [
     'notice' => $app->session()->consumeFlash('notice'),
 ];
 ```

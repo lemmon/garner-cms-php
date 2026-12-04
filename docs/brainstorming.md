@@ -429,7 +429,14 @@ A four-intent wizard page shares one 317-line action that branches on a hidden
 because it forfeited fragment re-renders. Since then an endpoint with its own
 `+template.twig` can return `ActionResult::failure(..., fragment:)` too;
 splitting would still lose automatic access to the original page's template.
-[#19](https://github.com/lemmon/garner-cms-php/issues/19).
+
+Documented on 2026-12-04 as a map of `intent => closure` in the one action file
+(README, "Several forms on one page";
+[#19](https://github.com/lemmon/garner-cms-php/issues/19)). Closures rather than
+named functions, because the file is loaded on every dispatch and a second one in
+the same process would redeclare them. Named actions in core
+(`+action.delete.php`) wait until a second app hits the same wall; how a form
+would address one is undecided.
 
 ### 2026-07-24 — error_log() is the whole operational logging story
 

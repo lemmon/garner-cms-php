@@ -4,8 +4,10 @@
 > layer was built and then exercised on a real notify-me email-capture form.
 > This page keeps the reasoning behind it; the README ("Form actions",
 > "Action-only endpoints") and `llms.txt` describe the shipped behavior, and
-> `CHANGELOG.md` has the history. The one open point, named actions, is
-> [#19](https://github.com/lemmon/garner-cms-php/issues/19).
+> `CHANGELOG.md` has the history. Several forms on one page share its
+> action through a documented map of handlers; named actions in core wait for a
+> second app that needs them
+> ([#19](https://github.com/lemmon/garner-cms-php/issues/19)).
 
 ## Why a separate action file
 

@@ -394,6 +394,17 @@ answer. For a success message
 across a redirect, use `$app->session()->flash(...)` (see "Sessions" below)
 rather than baking it into the URL.
 
+For several forms on one page, keep the single `+action.php` and give each form
+a hidden `intent` field. Put the handlers in an `intent => closure` map and have
+the returned callable look up the submitted value there (check `is_string()`
+first), answering an unknown one with `ActionResult::failure([], status: 400)`.
+Never call a function named by the input, and don't declare named functions in
+`+action.php`: the file is loaded on every dispatch, so a second one in the same
+process is a fatal redeclaration. `form` is shared by the whole page, so give
+each form its own fragment block and error keys (`code_error`, not `error`).
+Move long handlers to invokable classes in `app/src/`. See README, "Several forms
+on one page".
+
 A directory with `+controller.php` and no page entry file is a route
 endpoint. Use this for JSON APIs, feeds, sitemaps, or similar routes that
 should not appear in the page tree. Method dispatch is identical to a

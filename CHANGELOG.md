@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`lemmon/validator` bumped to `^0.19` (was `^0.18`).** This is a breaking
+  change for sites that call the validator's deprecated aliases, which 0.19
+  removes. Rename `addValidation()` to `satisfies()`, `oneOf()` to `in()`, and
+  the instance methods `allOf()` to `satisfiesAll()`, `anyOf()` to
+  `satisfiesAny()`, and `not($validator)` to `satisfiesNone([$validator])`.
+  The static `Validator::allOf()`, `Validator::anyOf()`, and
+  `Validator::not()` are unchanged. The default message of `satisfiesNone()`
+  differs from that of `not()`; the error code is the same.
+
 ## [0.10.0] - 2026-11-28
 
 ### Added

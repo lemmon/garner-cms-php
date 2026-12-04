@@ -164,10 +164,10 @@ final class RenderedResponse
      */
     public function cookies(): array
     {
-        return array_values(array_map(
+        return array_map(
             static fn(Cookie $cookie): string => (string) $cookie,
             $this->inner->headers->getCookies(),
-        ));
+        );
     }
 
     /**

@@ -99,10 +99,9 @@ final class TreeValidatorTest extends TestCase
             new TreeValidator($this->root)->validate(),
         );
 
-        return array_values(array_filter($messages, static fn(string $message): bool => str_contains(
-            $message,
-            'collision',
-        )));
+        return array_values(array_filter($messages, static fn(
+            string $message,
+        ): bool => str_contains($message, 'collision')));
     }
 
     /**

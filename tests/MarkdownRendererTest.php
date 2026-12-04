@@ -89,10 +89,14 @@ final class MarkdownRendererTest extends TestCase
         $markdown = new MarkdownRenderer([
             'extensions' => [
                 static function (EnvironmentBuilderInterface $environment): void {
-                    $environment->addEventListener(DocumentParsedEvent::class, static function (DocumentParsedEvent $event): void {
+                    $environment->addEventListener(DocumentParsedEvent::class, static function (
+                        DocumentParsedEvent $event,
+                    ): void {
                         $event->getDocument()->data->set('lang', 'cs');
                     });
-                    $environment->addEventListener(DocumentRenderedEvent::class, static function (DocumentRenderedEvent $event): void {
+                    $environment->addEventListener(DocumentRenderedEvent::class, static function (
+                        DocumentRenderedEvent $event,
+                    ): void {
                         $output = $event->getOutput();
                         $lang = $output->getDocument()->data->get('lang');
                         $event->replaceOutput(
@@ -115,7 +119,9 @@ final class MarkdownRendererTest extends TestCase
         $markdown = new MarkdownRenderer([
             'extensions' => [
                 static function (EnvironmentBuilderInterface $environment): void {
-                    $environment->addEventListener(DocumentPreRenderEvent::class, static function (DocumentPreRenderEvent $event): void {
+                    $environment->addEventListener(DocumentPreRenderEvent::class, static function (
+                        DocumentPreRenderEvent $event,
+                    ): void {
                         foreach ($event->getDocument()->iterator() as $node) {
                             if (!$node instanceof Text) {
                                 continue;
@@ -124,7 +130,9 @@ final class MarkdownRendererTest extends TestCase
                             $node->setLiteral(strtoupper($node->getLiteral()));
                         }
                     });
-                    $environment->addEventListener(DocumentRenderedEvent::class, static function (DocumentRenderedEvent $event): void {
+                    $environment->addEventListener(DocumentRenderedEvent::class, static function (
+                        DocumentRenderedEvent $event,
+                    ): void {
                         $output = $event->getOutput();
                         $event->replaceOutput(
                             new RenderedContent($output->getDocument(), str_replace(

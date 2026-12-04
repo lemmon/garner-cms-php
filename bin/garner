@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 use Garner\Cli\Console;
 use Garner\Core\Application;
+use Symfony\Component\Console\Input\ArgvInput;
 
 $corePath = dirname(__DIR__);
 
@@ -39,6 +40,15 @@ if (is_string($projectRoot) && $projectRoot !== '') {
 } else {
     $cwd = getcwd();
     $projectPath = $cwd !== false ? $cwd : $corePath;
+}
+
+// `serve` answers localhost requests, so read the configuration the way they will:
+// with the development .env cascade, not the CLI's production default. Otherwise a
+// port or public directory set in .env.development would be ignored. Options may come
+// first, and Symfony accepts any unambiguous abbreviation (an ambiguous one runs nothing).
+$commandName = new ArgvInput()->getFirstArgument() ?? '';
+if ($commandName !== '' && str_starts_with('serve', $commandName)) {
+    $_SERVER['SERVER_NAME'] = 'localhost';
 }
 
 /** @var callable(string, string): Application $factory */

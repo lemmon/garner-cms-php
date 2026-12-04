@@ -87,13 +87,49 @@ package — under a symlinked Composer `path` repository, PHP resolves
 `vendor/autoload.php` to load: the project's, never Garner's own development
 install.
 
-For local development, serve through the bundled router script — it sets
-`GARNER_PROJECT_ROOT` from the document root, serves published media and
-other static files directly, and hands everything else to Garner:
+For local development, run the bundled server from the site root:
+
+```sh
+vendor/bin/garner serve
+```
+
+It serves `http://localhost:8000` and prints the URL. If the port is taken, it
+tries the next ones, up to 8009, and says which it picked. Set another starting
+port with `app.server.port`, or make a taken port an error with
+`app.server.strict_port` when something depends on the exact URL (an `APP_URL`
+with a port, OAuth callbacks, a proxying frontend dev server). `--port 8080`
+overrides the port for one run and is always strict. Stopping the command stops
+the server; without PHP's `pcntl` extension, only Ctrl+C does. The same goes
+for a server given several workers through PHP's `PHP_CLI_SERVER_WORKERS`
+environment variable: on macOS, workers can outlive a `SIGTERM`.
+
+Type `o` and Enter in the terminal to open the site in your browser, or start
+with `--open` to have it opened once the server is up. The shortcut needs the
+`pcntl` and `posix` extensions, so it isn't available on Windows. `--open` works
+there too, but a PHP with `pcntl` and no `posix` only prints the URL.
+
+To keep `composer start` as an alias, turn off Composer's 300-second script
+timeout:
+
+```json
+"start": [
+    "Composer\\Config::disableProcessTimeout",
+    "@php vendor/bin/garner serve"
+]
+```
+
+The command is a thin wrapper around PHP's built-in server and Garner's router
+script, which serves static files directly and hands everything else to Garner.
+For another host or other PHP options, run it yourself:
 
 ```sh
 php -S localhost:8000 -t public vendor/garner/cms/boot/server.php
 ```
+
+Run that way, the router takes the project root from the document root, which
+only works for a `public/` directly under the project. For any other web root,
+set the `GARNER_PROJECT_ROOT` environment variable to the project's absolute
+path.
 
 The command line tool is Composer's `vendor/bin/garner`. Run it from the
 site root: it treats the working directory as the project, unless the
@@ -358,7 +394,7 @@ in the disposable application cache, so it can't be redeemed anywhere but the
 machine that generated it, and it stops working the moment it's used:
 
 ```shell
-garner page:preview blog/hello --open --base-url http://localhost:8040
+garner page:preview blog/hello --open --base-url http://localhost:8000
 ```
 
 `--base-url` defaults to `app.url`/`APP_URL` when set. Unused, the token is
@@ -984,6 +1020,7 @@ vendor/bin/garner store:remove <key>             # delete a key
 ## Configuration
 
 See `config/app.php`. Notable keys: `debug`, `url` (site base URL — see below),
+`server.port` and `server.strict_port` (for `garner serve`),
 `ids.generator` (`cuid2` default, also `ulid`, `uuid_v4`, `uuid_v7`, or a custom
 generator), `index.mode`, `rendering.default_template`, `twig.*`,
 `session.*` (`cookie`, `lifetime`, `store`, `path` — see Sessions above),

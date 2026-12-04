@@ -61,7 +61,7 @@
         "platform-check": "composer check-platform-reqs",
         "start": [
             "Composer\\Config::disableProcessTimeout",
-            "@php -S localhost:8040 -t public boot/server.php"
+            "@php bin/garner serve --port 8040"
         ],
         "test": "phpunit"
     }

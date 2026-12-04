@@ -24,13 +24,19 @@ if (is_string($requestPath) && $requestPath !== '/' && $documentRoot !== '') {
 }
 
 if (!defined('GARNER_PROJECT_ROOT')) {
-    $cwd = getcwd();
-    $projectPath = $cwd !== false ? $cwd : dirname(__DIR__);
+    // Set by `garner serve`, which knows the root. Inferring it from the document
+    // root only works for a directory named public/ directly under the project.
+    $projectPath = getenv('GARNER_PROJECT_ROOT');
 
-    if ($documentRoot !== '') {
-        $projectPath = basename($documentRoot) === 'public'
-            ? dirname($documentRoot)
-            : $documentRoot;
+    if (!is_string($projectPath) || $projectPath === '') {
+        $cwd = getcwd();
+        $projectPath = $cwd !== false ? $cwd : dirname(__DIR__);
+
+        if ($documentRoot !== '') {
+            $projectPath = basename($documentRoot) === 'public'
+                ? dirname($documentRoot)
+                : $documentRoot;
+        }
     }
 
     define('GARNER_PROJECT_ROOT', $projectPath);

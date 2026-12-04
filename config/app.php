@@ -33,6 +33,15 @@ return [
         'storage' => 'storage',
         'public' => 'public',
     ],
+    'server' => [
+        // Port `garner serve` listens on. When it is taken, the next ones are
+        // tried in order.
+        'port' => 8000,
+        // Fail when the port is taken instead. For projects where a moved port
+        // breaks something: an APP_URL with a port in it, OAuth callbacks,
+        // webhook tunnels, a frontend dev server proxying to a fixed address.
+        'strict_port' => false,
+    ],
     'csrf' => [
         // Reject cross-site form POSTs (mismatched Origin / Sec-Fetch-Site)
         // with a 403. Stateless — no sessions or tokens involved. Disable only

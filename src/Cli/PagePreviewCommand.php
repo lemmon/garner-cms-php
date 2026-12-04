@@ -68,7 +68,7 @@ final class PagePreviewCommand extends Command
             'base-url',
             null,
             InputOption::VALUE_REQUIRED,
-            'Site base URL for --open, e.g. http://localhost:8040 (defaults to app.url)',
+            'Site base URL for --open, e.g. http://localhost:8000 (defaults to app.url)',
         );
         $this->addOption('json', null, InputOption::VALUE_NONE, 'Output as JSON');
     }
@@ -237,7 +237,7 @@ final class PagePreviewCommand extends Command
                 $output,
                 $json,
                 'Unable to determine the site URL. Pass'
-                . ' --base-url (e.g. http://localhost:8040) or set APP_URL.',
+                . ' --base-url (e.g. http://localhost:8000) or set APP_URL.',
             );
         }
 
@@ -252,7 +252,7 @@ final class PagePreviewCommand extends Command
         );
 
         $url = $baseUrl . $canonical . '?preview=' . $token;
-        $opened = $this->openInBrowser($url);
+        $opened = ($this->browserOpener ?? Browser::open(...))($url);
 
         if ($json) {
             $output->writeln((string) json_encode([
@@ -296,55 +296,6 @@ final class PagePreviewCommand extends Command
         $configured = $this->app->config('app.preview.open_ttl');
 
         return is_int($configured) && $configured > 0 ? $configured : 1800;
-    }
-
-    /**
-     * Best-effort: opens $url in the OS default browser via an argv-array
-     * subprocess call (no shell interpolation of $url). Returns false rather
-     * than throwing when the OS isn't recognized or launching fails — the
-     * caller always prints the link too, so this is convenience, not the
-     * only way to reach it.
-     */
-    private function openInBrowser(string $url): bool
-    {
-        if ($this->browserOpener !== null) {
-            return ($this->browserOpener)($url);
-        }
-
-        // A disabled proc_open() isn't merely undefined-and-warns — PHP raises
-        // an uncaught Error for it, which would break the "always print the
-        // link, never crash" contract this method promises. function_exists()
-        // avoids the call entirely; the catch is defense in depth for any
-        // other unexpected failure to launch.
-        if (!function_exists('proc_open')) {
-            return false;
-        }
-
-        $command = match (PHP_OS_FAMILY) {
-            'Darwin' => ['open', $url],
-            'Windows' => ['cmd', '/c', 'start', '', $url],
-            default => ['xdg-open', $url],
-        };
-
-        set_error_handler(static fn(): bool => true);
-
-        try {
-            $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        } catch (\Throwable) {
-            return false;
-        } finally {
-            restore_error_handler();
-        }
-
-        if (!is_resource($process)) {
-            return false;
-        }
-
-        foreach ($pipes as $pipe) {
-            fclose($pipe);
-        }
-
-        return proc_close($process) === 0;
     }
 
     /**

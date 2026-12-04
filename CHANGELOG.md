@@ -7,7 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`garner serve`** runs the local development server, replacing the
+  `php -S … vendor/garner/cms/boot/server.php` script every site copied. It
+  uses the configured `app.paths.public` and prints its URL.
+  - The port is `app.server.port` (default 8000). When it is taken, the next
+    ones are tried, ten in total. `app.server.strict_port` makes a taken port
+    an error instead.
+  - `--port <port>` overrides the port for one run and is always strict.
+  - Stopping the command stops the server, on `SIGTERM` too when PHP has the
+    `pcntl` extension.
+  - Typing `o` and Enter opens the site in the browser, and `--open` does so at
+    startup. The shortcut needs the `pcntl` and `posix` extensions and is only
+    offered in an interactive terminal.
+
+  Existing scripts keep working. To switch `composer start` over, replace its
+  `@php -S …` line with `@php vendor/bin/garner serve`.
+  ([#39](https://github.com/lemmon/garner-cms-php/issues/39))
+
 ### Changed
+
+- **`boot/server.php` reads the `GARNER_PROJECT_ROOT` environment variable**,
+  as the CLI already does, before inferring the project root from the document
+  root. A web root other than `public/` now works with the dev server.
 
 - **`lemmon/validator` bumped to `^0.19` (was `^0.18`).** This is a breaking
   change for sites that call the validator's deprecated aliases, which 0.19

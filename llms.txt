@@ -258,7 +258,7 @@ mints a one-time token stored only in the local disposable cache (never
 written to `+page.json`) and opens it in the default browser:
 
 ```sh
-vendor/bin/garner page:preview blog/hello --open --base-url http://localhost:8040
+vendor/bin/garner page:preview blog/hello --open --base-url http://localhost:8000
 ```
 
 ## Media And Files
@@ -513,7 +513,13 @@ composer analyze
 composer lint
 ```
 
-Use `composer start` to run the local server at `http://localhost:8040`.
+Run the local server with `vendor/bin/garner serve`. It stays in the foreground,
+so run it in the background and read the URL it prints: the default is
+`http://localhost:8000`, but a taken port moves it to the next free one. Pass
+`--port <port>` to get exactly that port or a nonzero exit. `SIGTERM` stops it
+(without PHP's `pcntl` extension, or with `PHP_CLI_SERVER_WORKERS` set, only
+Ctrl+C / `SIGINT` to the process group is reliable).
+`--open` launches the user's browser; leave it out unless they ask for that.
 
 ## Caches And Generated Files
 

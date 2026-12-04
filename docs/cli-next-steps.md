@@ -23,6 +23,9 @@ one place so the two documents don't drift.
 - `store:add`, `store:count`
 - `id:generate`
 
+Added later, outside this proposal: `serve`
+([#39](https://github.com/lemmon/garner-cms-php/issues/39)).
+
 Notes on how they behave are in the README, `llms.txt`, and `CHANGELOG.md`. One
 decision worth keeping here: `page:draft` and `page:publish` rebuild the index
 inline and synchronously. The original reason, a `dir:mtime`-only fingerprint

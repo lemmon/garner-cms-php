@@ -35,12 +35,16 @@ return static function (string $projectPath, string $corePath): Application {
         );
     }
 
-    return new Application(
-        corePath: $corePath,
-        projectRootPath: $projectPath,
-        config: ConfigLoader::loadMany([
-            $corePath . '/config',
-            $projectPath . '/config',
-        ]),
-    );
+    $config = ConfigLoader::loadMany([
+        $corePath . '/config',
+        $projectPath . '/config',
+    ]);
+
+    // Set by `garner serve --preview-drafts`. Applied after the merge, because an
+    // option typed for this run also wins over a value in the site's own config.
+    if (getenv('GARNER_PREVIEW_DRAFTS') === '1') {
+        $config = array_replace_recursive($config, ['app' => ['preview' => ['drafts' => true]]]);
+    }
+
+    return new Application(corePath: $corePath, projectRootPath: $projectPath, config: $config);
 };

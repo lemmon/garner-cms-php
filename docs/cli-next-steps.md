@@ -24,7 +24,9 @@ one place so the two documents don't drift.
 - `id:generate`
 
 Added later, outside this proposal: `serve`
-([#39](https://github.com/lemmon/garner-cms-php/issues/39)).
+([#39](https://github.com/lemmon/garner-cms-php/issues/39)) and its
+`--preview-drafts` option
+([#22](https://github.com/lemmon/garner-cms-php/issues/22)).
 
 Notes on how they behave are in the README, `llms.txt`, and `CHANGELOG.md`. One
 decision worth keeping here: `page:draft` and `page:publish` rebuild the index
@@ -48,8 +50,6 @@ requests never rescan.
 - `findById()` for drafts, exposed by `page:show`'s id fallback —
   [#30](https://github.com/lemmon/garner-cms-php/issues/30)
 - `media:clean` — [#32](https://github.com/lemmon/garner-cms-php/issues/32)
-- `garner serve --preview-drafts` —
-  [#22](https://github.com/lemmon/garner-cms-php/issues/22)
 
 ## Considered and left out
 

@@ -53,6 +53,12 @@ final class ServeCommand extends Command
             'Port to listen on; fails if it is taken (defaults to app.server.port, trying the next ones)',
         );
         $this->addOption('open', null, InputOption::VALUE_NONE, 'Open the site in the browser');
+        $this->addOption(
+            'preview-drafts',
+            null,
+            InputOption::VALUE_NONE,
+            'Serve draft pages without a preview link (turns on app.preview.drafts for this run)',
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -124,6 +130,12 @@ final class ServeCommand extends Command
             $listen ? 'o + Enter to open, ' : '',
         ));
 
+        $previewDrafts = $input->getOption('preview-drafts') === true;
+
+        if ($previewDrafts || $this->app->previewsDrafts()) {
+            $output->writeln('<comment>Draft pages are served without a preview link.</comment>');
+        }
+
         $command = [
             PHP_BINARY,
             '-S',
@@ -141,6 +153,7 @@ final class ServeCommand extends Command
                 $available,
                 open: $input->getOption('open') === true,
                 listen: $listen,
+                previewDrafts: $previewDrafts,
             );
     }
 
@@ -209,6 +222,7 @@ final class ServeCommand extends Command
         int $port,
         bool $open,
         bool $listen,
+        bool $previewDrafts,
     ): int {
         $url = 'http://localhost:' . $port;
         $onOpenFailure = function () use ($output, $url): void {
@@ -218,6 +232,11 @@ final class ServeCommand extends Command
 
         // boot/server.php can only infer the root from a directory named public/.
         putenv('GARNER_PROJECT_ROOT=' . $root);
+
+        if ($previewDrafts) {
+            putenv('GARNER_PREVIEW_DRAFTS=1');
+        }
+
         chdir($root);
 
         if (function_exists('pcntl_exec')) {

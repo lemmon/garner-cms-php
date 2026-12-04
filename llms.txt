@@ -261,6 +261,12 @@ written to `+page.json`) and opens it in the default browser:
 vendor/bin/garner page:preview blog/hello --open --base-url http://localhost:8000
 ```
 
+To work on several drafts locally, `vendor/bin/garner serve --preview-drafts`
+serves every draft at its normal URL, with no `?preview=`. Listings still leave
+drafts out unless asked with `drafts: true`. It turns on `app.preview.drafts`
+(`APP_PREVIEW_DRAFTS=1`) for that run; never set that on a deployed site or in a
+`.env.development` that gets deployed.
+
 ## Media And Files
 
 Non-content files beside a page are page-owned assets:

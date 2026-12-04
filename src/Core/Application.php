@@ -545,6 +545,17 @@ final class Application
         );
     }
 
+    /**
+     * Whether every draft page is served without a preview link
+     * (`app.preview.drafts`). Only an explicit true value counts: unlike
+     * app.debug, nothing here falls back to the request's host, since what a
+     * visitor may read must not depend on a header they send.
+     */
+    public function previewsDrafts(): bool
+    {
+        return filter_var($this->config('app.preview.drafts'), FILTER_VALIDATE_BOOL);
+    }
+
     private function resolveIndexMode(): string
     {
         $configured = $this->config('app.index.mode');

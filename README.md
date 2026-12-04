@@ -410,7 +410,30 @@ request with no `?preview=`, so it 404s even though the submission itself
 succeeded. Preview links are meant for reviewing content, not exercising
 interactive flows on an unpublished page; re-append `?preview=` by hand (or
 mint a fresh `--open` link, since one-time tokens are spent after the first
-view regardless) if you need to keep going.
+view regardless) if you need to keep going. Locally, the option below avoids
+this.
+
+### Browsing all drafts locally
+
+To click around unpublished work as if it were live, start the server with:
+
+```shell
+vendor/bin/garner serve --preview-drafts
+```
+
+Every draft, and everything beneath one, then answers at its normal URL with no
+`?preview=`, still marked `noindex`. Listings don't change: they leave drafts out
+unless the template asks for them with `drafts: true`, and those links now work.
+
+The option turns on `app.preview.drafts` for that run, whatever the site's config
+says. To keep it on, set `APP_PREVIEW_DRAFTS=1` in `.env.local`, which is only read
+when there is a `.env` too (an empty one will do). It is off by default, and
+neither `debug` nor a localhost request turns it on.
+
+Don't set it on a deployed site: anyone who can reach the site could read its
+drafts. That includes a `.env.development` that gets deployed. Without an explicit
+`APP_ENV`, the request's host decides whether that file is read, and a client can
+claim to be asking for `localhost`.
 
 Finer visibility — "in the footer but not the header", "featured", "archived" — is
 a listing decision, not a global page property, so it lives in your own freeform
@@ -1020,7 +1043,8 @@ vendor/bin/garner store:remove <key>             # delete a key
 ## Configuration
 
 See `config/app.php`. Notable keys: `debug`, `url` (site base URL — see below),
-`server.port` and `server.strict_port` (for `garner serve`),
+`server.port` and `server.strict_port` (for `garner serve`), `preview.drafts`
+(serve all drafts locally — see Browsing all drafts locally above),
 `ids.generator` (`cuid2` default, also `ulid`, `uuid_v4`, `uuid_v7`, or a custom
 generator), `index.mode`, `rendering.default_template`, `twig.*`,
 `session.*` (`cookie`, `lifetime`, `store`, `path` — see Sessions above),
@@ -1037,11 +1061,12 @@ calls internally, useful from the shell or a script that needs an id (e.g.
 seeding a `store:set` key) without hand-rolling one in a format the project
 isn't actually configured for. `--count` accepts 1–10000.
 
-Environment variables (`APP_URL`, `APP_DEBUG`, `APP_ENV`) can come from the real
-environment or from a `.env` file in the project root, loaded via `symfony/dotenv`
-before config is read. The Symfony cascade applies — `.env`, `.env.local`,
-`.env.{APP_ENV}`, `.env.{APP_ENV}.local` — and real environment variables always
-win over file values. Variables are read from the process environment (`getenv()`)
+Environment variables (`APP_URL`, `APP_DEBUG`, `APP_ENV`, `APP_PREVIEW_DRAFTS`)
+can come from the real environment or from a `.env` file in the project root,
+loaded via `symfony/dotenv` before config is read. The Symfony cascade applies —
+`.env`, `.env.local`, `.env.{APP_ENV}`, `.env.{APP_ENV}.local` — and real
+environment variables always win over file values. Without a `.env`, the other
+files aren't read either. Variables are read from the process environment (`getenv()`)
 first, then `$_ENV` and `$_SERVER` (the stock php.ini leaves `$_ENV` empty), so a
 deployment can skip `.env` entirely and configure through the server. The file is optional; keep `.env` out of version
 control (it may hold secrets) and commit a `.env.example` documenting the keys

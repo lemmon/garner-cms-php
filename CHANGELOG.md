@@ -26,6 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@php -S …` line with `@php vendor/bin/garner serve`.
   ([#39](https://github.com/lemmon/garner-cms-php/issues/39))
 
+- **Browse all drafts locally** with `garner serve --preview-drafts`. Every draft,
+  and everything beneath one, answers at its normal URL without a preview link,
+  still with `X-Robots-Tag: noindex`. Listings are unchanged.
+  - The option turns on the new `app.preview.drafts` setting for that run;
+    `APP_PREVIEW_DRAFTS=1` in `.env.local` keeps it on.
+  - It is off by default and never inferred from `debug` or the request's host.
+    Don't set it on a deployed site.
+
+  ([#22](https://github.com/lemmon/garner-cms-php/issues/22))
+
 ### Changed
 
 - **`boot/server.php` reads the `GARNER_PROJECT_ROOT` environment variable**,

@@ -267,6 +267,43 @@ final class ServeCommandTest extends TestCase
         }
     }
 
+    /**
+     * The option has to reach the server process and win over the site's own
+     * config there, or the startup message would be wrong.
+     */
+    #[RequiresPhpExtension('pcntl')]
+    public function testPreviewDraftsOptionServesDrafts(): void
+    {
+        $this->writeFile('config/app.php', "<?php return ['preview' => ['drafts' => false]];");
+        $this->writeFile('app/templates/default.twig', 'Draft: {{ page.title }}');
+        $this->writeFile('routes/wip/+page.json', '{"title": "WIP", "draft": true}');
+
+        $port = $this->freePort();
+        $log = $this->root . '/server.log';
+        $process = $this->startServer(
+            $port,
+            ['--preview-drafts'],
+            [
+                ['file', '/dev/null', 'r'],
+                ['file', $log,        'a'],
+                ['file', $log,        'a'],
+            ],
+            $pipes,
+        );
+
+        try {
+            self::assertTrue($this->waitFor(fn(): bool => $this->isListening($port)));
+            self::assertSame('Draft: WIP', file_get_contents("http://localhost:{$port}/wip"));
+            self::assertStringContainsString(
+                'Draft pages are served without a preview link.',
+                (string) file_get_contents($log),
+            );
+        } finally {
+            proc_terminate($process, SIGKILL);
+            proc_close($process);
+        }
+    }
+
     #[RequiresPhpExtension('pcntl')]
     #[RequiresPhpExtension('posix')]
     public function testOpenOptionOpensTheBrowserOnceTheServerAnswers(): void

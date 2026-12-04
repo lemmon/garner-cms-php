@@ -111,6 +111,13 @@ return [
         // `+page.json`), so this is housekeeping, not a security boundary —
         // no reason to keep it tight.
         'open_ttl' => 1800,
+        // Serve every draft page without a preview link, for browsing
+        // unpublished work locally. Anyone who can reach the site can then read
+        // its drafts, so keep it out of config and .env files that get
+        // deployed, .env.development included: without APP_ENV, the request's
+        // host decides whether that file is read. Use `garner serve
+        // --preview-drafts` or .env.local.
+        'drafts' => filter_var(Env::get('APP_PREVIEW_DRAFTS'), FILTER_VALIDATE_BOOL),
     ],
     'twig' => [
         'cache' => null,

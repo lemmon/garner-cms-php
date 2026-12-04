@@ -121,8 +121,9 @@ final class ContentIndex
      * Resolve a route path to its {path, dir, hidden} row regardless of hidden
      * state. dirForPath() deliberately excludes hidden pages for the lookup
      * every public request takes; this is the preview flow's primitive
-     * instead — it lets a caller that has already verified a page-specific
-     * credential (see Page::draftPreview()) still resolve and load a draft.
+     * instead — it lets a caller that has already established access (a
+     * page-specific credential, see Page::draftPreview(), or
+     * `app.preview.drafts`) still resolve and load a draft.
      *
      * @return array{path: string, dir: string, hidden: bool}|null
      */

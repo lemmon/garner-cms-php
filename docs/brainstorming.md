@@ -467,8 +467,11 @@ token, but it can be previewed with a `draft_preview` of its own or a
 
 ### 2026-08-09 — Browsing drafts locally still means per-page setup
 
-An explicit opt-in flag, never tied to `debug`'s host-based default.
-[#22](https://github.com/lemmon/garner-cms-php/issues/22).
+Shipped on 2026-12-04 as `app.preview.drafts` and `garner serve
+--preview-drafts` ([#22](https://github.com/lemmon/garner-cms-php/issues/22)).
+It is an explicit opt-in, never tied to `debug`: that default comes from
+`Env::isLocalhost()`, which reads the client-supplied host, so a request claiming
+`Host: localhost` could have opened a real deployment's drafts.
 
 ### 2026-08-09 — Preview tokens don't survive redirects
 

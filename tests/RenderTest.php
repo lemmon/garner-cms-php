@@ -10,6 +10,7 @@ use Garner\Content\PageCollection;
 use Garner\Content\PublicSite;
 use Garner\Core\Application;
 use Garner\Core\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -1289,6 +1290,58 @@ final class RenderTest extends TestCase
         self::assertSame(404, $app->publicSite()->respond('/wip')->status());
     }
 
+    public function testPreviewDraftsServesEveryDraftWithoutAToken(): void
+    {
+        $this->writeDraftCascadeFixture();
+        $site = $this->appPreviewingDrafts(true)->publicSite();
+
+        // The draft itself, and a page hidden only by that draft ancestor.
+        foreach (['/projects', '/projects/case-study'] as $path) {
+            $response = $site->respond($path);
+
+            self::assertSame(200, $response->status(), $path);
+            self::assertSame('noindex', $response->header('X-Robots-Tag'), $path);
+            self::assertSame('private, no-store', $response->header('Cache-Control'), $path);
+        }
+
+        self::assertSame('/projects', $site->respond('/projects/')->location());
+        self::assertSame(404, $site->respond('/missing')->status());
+    }
+
+    public function testPreviewDraftsLeavesPublishedPagesAndListingsAlone(): void
+    {
+        $this->writeDraftCascadeFixture();
+        $app = $this->appPreviewingDrafts(true);
+
+        self::assertNull($app->publicSite()->respond('/')->header('X-Robots-Tag'));
+        self::assertNotContains('/projects', $this->paths($app->pages()->children('/')));
+    }
+
+    /**
+     * Debug mode and a localhost request must not be enough, and neither must a
+     * string that merely isn't empty.
+     */
+    #[DataProvider('disabledPreviewDrafts')]
+    public function testPreviewDraftsStaysOffUnlessExplicitlyEnabled(mixed $value): void
+    {
+        $this->writeDraftCascadeFixture();
+        $app = $this->appPreviewingDrafts($value);
+
+        self::assertSame(404, $app->publicSite()->respond('/projects')->status());
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function disabledPreviewDrafts(): iterable
+    {
+        yield 'unset' => [null];
+        yield 'false' => [false];
+        yield 'false from .env' => ['false'];
+        yield 'zero from .env' => ['0'];
+        yield 'not a boolean' => ['maybe'];
+    }
+
     public function testDraftParentCascadesHiddenStatusToPublishedChild(): void
     {
         $this->writeDraftCascadeFixture();
@@ -1699,6 +1752,16 @@ final class RenderTest extends TestCase
         return new Application($this->root, $this->root, [
             'app' => ['debug' => true, 'name' => 'Test Site'],
         ]);
+    }
+
+    private function appPreviewingDrafts(mixed $value): Application
+    {
+        return new Application(
+            $this->root,
+            $this->root,
+            ['app' => ['debug' => true, 'name' => 'Test Site', 'preview' => ['drafts' => $value]]],
+            Request::create('http://localhost/'),
+        );
     }
 
     /**

@@ -147,8 +147,9 @@ final class PublicSite
     }
 
     /**
-     * Grants access to an otherwise-404ing draft page when the request's
-     * `?preview=` value matches either that exact page's own `draft_preview`
+     * Grants access to an otherwise-404ing draft page: to any of them when
+     * `app.preview.drafts` is on, otherwise when the request's `?preview=`
+     * value matches either that exact page's own `draft_preview`
      * secret (Page::draftPreview()) or a one-time token issued by
      * `garner page:preview --open` — a soft, unlisted-link gate for handing an
      * unpublished page to a client for review or popping it open for a quick
@@ -160,7 +161,8 @@ final class PublicSite
      * only the canonical-path redirect in respond() re-attaches $query, so a
      * PRG redirect from respondWithAction() or a controller-returned redirect
      * drops `?preview=` — a form submitted on a previewed draft page 404s on
-     * its own success redirect.
+     * its own success redirect. `app.preview.drafts` needs no token, so it
+     * doesn't have this problem.
      *
      * @param bool $consume Whether a matching ephemeral token should actually
      *        be spent. False for a non-canonical request that will redirect
@@ -168,6 +170,10 @@ final class PublicSite
      */
     private function resolvePreview(string $canonical, bool $consume): ?Page
     {
+        if ($this->app->previewsDrafts()) {
+            return $this->pages->find($canonical, drafts: true);
+        }
+
         $token = $this->app->request()->queryParam('preview');
 
         if ($token === null || $token === '') {

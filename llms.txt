@@ -19,7 +19,9 @@ not contributor guidance for changing Garner's CMS engine.
   `"autoload": { "psr-4": { "App\\": "app/src/" } }` in the site's
   `composer.json`. Put new classes there, not directly under `app/`, where
   Garner's own lowercase entries live (`templates/`, `controllers/`,
-  `routes.php`, `twig.php`).
+  `routes.php`, `twig.php`, `favicon.ico`).
+- Garner serves `/favicon.ico` by default: a 16×16 blue square, the Garner
+  identity.
 - `config/app.php` contains project configuration.
 - `public/` is the web root. Do not place source content here.
 - `runtime/` contains derived indexes and caches. Treat it as disposable.

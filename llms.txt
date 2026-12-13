@@ -4,6 +4,30 @@ Garner is an agent-first, flat-file PHP CMS for building websites and small web
 apps. This file is for LLMs and agents working on a site built with Garner. It is
 not contributor guidance for changing Garner's CMS engine.
 
+## Start A New Site
+
+When there is no site yet, create one from the starter instead of writing the
+files by hand or copying another site, which brings its old workarounds along:
+
+```sh
+composer create-project garner/starter my-site   # or "." for an empty current directory
+```
+
+The starter is the maintained version of a new site's files: `composer.json`
+with `start` and `deploy` scripts, `public/index.php`, a layout and a 404 page,
+Tailwind CSS, `.gitignore`, `.env.example`, and an `AGENTS.md` that points back
+to this file (`vendor/garner/cms/llms.txt`). Then change what still describes
+the starter:
+
+- the site title in `routes/+site.json`;
+- `name` and `description` in `composer.json` (`garner/starter`);
+- `APP_URL` for production: copy `.env.example` to `.env` on the server and set
+  it there. Locally, Garner infers the URL from the request.
+
+Run it with `composer start` (`vendor/bin/garner serve`, see "Validation And
+Local Checks" below). The compiled CSS is committed, so Node is needed only to
+change styles; the starter's `AGENTS.md` and README cover that.
+
 ## Primary Working Areas
 
 - `routes/` is the site tree. Each route is a directory.

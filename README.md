@@ -11,9 +11,13 @@ proprietary content format to learn — humans and AI agents edit the same files
 
 ## Quick start
 
+Create a site from the [starter](https://github.com/lemmon/garner-starter), a
+blank site with a layout, a 404 page and Tailwind CSS:
+
 ```sh
-composer install
-composer start          # serves http://localhost:8040
+composer create-project garner/starter my-site
+cd my-site
+composer start          # serves http://localhost:8000
 ```
 
 Add a page by creating a directory with a `+page.json` entry:
@@ -60,7 +64,8 @@ whichever release last ran `reindex`.
 ## Using Garner as a package
 
 A site can require Garner as a Composer dependency and keep only its own
-content and configuration (`routes/`, `app/`, `config/`, `public/`):
+content and configuration (`routes/`, `app/`, `config/`, `public/`). The starter
+(see Quick start) is set up this way; to add Garner to a project by hand:
 
 ```sh
 composer require garner/cms
@@ -1160,7 +1165,12 @@ routing identity, independent of where the site is hosted.
 
 ## Development
 
+To work on Garner itself, clone this repository. It includes a small demo site
+in `routes/`:
+
 ```sh
+composer install
+composer start      # serves the demo site at http://localhost:8040
 composer test       # PHPUnit
 composer analyze    # PHPStan (level 7)
 composer lint       # Mago

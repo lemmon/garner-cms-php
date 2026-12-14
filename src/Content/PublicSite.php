@@ -442,6 +442,10 @@ final class PublicSite
             return true;
         }
 
+        if (!str_starts_with($location, '/') && !str_contains($location, '://')) {
+            return false;
+        }
+
         $target = parse_url($location);
         $current = parse_url($currentUrl);
 
@@ -449,7 +453,9 @@ final class PublicSite
             return false;
         }
 
-        if (isset($target['host'])) {
+        $targetHost = $target['host'] ?? null;
+
+        if ($targetHost !== null) {
             // A protocol-relative location takes the current scheme. Browsers
             // drop a default port from HX-Current-URL, while an APP_URL-built
             // location may spell it out, so compare effective ports.
@@ -463,15 +469,13 @@ final class PublicSite
 
             $sameOrigin =
                 $targetScheme === $currentScheme
-                && strtolower($target['host']) === strtolower($current['host'] ?? '')
+                && strtolower($targetHost) === strtolower($current['host'] ?? '')
                 && ($target['port'] ?? $defaultPort($targetScheme))
                     === ($current['port'] ?? $defaultPort($currentScheme));
 
             if (!$sameOrigin) {
                 return false;
             }
-        } elseif (!str_starts_with($location, '/')) {
-            return false;
         }
 
         return (

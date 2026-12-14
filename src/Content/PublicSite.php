@@ -305,8 +305,22 @@ final class PublicSite
             // target into the form's hx-target; HX-Redirect tells it to
             // navigate the whole page instead — which is what an action
             // redirect (Post/Redirect/Get) means.
-            if ($this->app->request()->isHtmx()) {
-                return RenderedResponse::html('', 204)->withHeader('HX-Redirect', $location);
+            $request = $this->app->request();
+
+            if ($request->isHtmx()) {
+                $response = RenderedResponse::html('', 204)->withHeader('HX-Redirect', $location);
+
+                // HX-Redirect sets window.location, which for a URL that
+                // differs from the open page only in its #fragment just
+                // scrolls to the anchor: no load, so the flash set before the
+                // redirect and the new content never show. With HX-Refresh
+                // too, htmx sets the location and then reloads it, so the
+                // page loads at the new #fragment.
+                if (self::onlyChangesFragment($location, $request->header('HX-Current-URL'))) {
+                    return $response->withHeader('HX-Refresh', 'true');
+                }
+
+                return $response;
             }
 
             return RenderedResponse::redirect($location, $result->status());
@@ -410,5 +424,59 @@ final class PublicSite
             'method_not_allowed',
             ['path' => $path],
         ), 405)->withHeader('Allow', $allow);
+    }
+
+    /**
+     * Whether redirecting the htmx page at $currentUrl (its HX-Current-URL
+     * header) to $location would only move to a #fragment of the same
+     * document. A path-relative location (no leading slash) is left alone:
+     * an action redirect is a path or a full URL in practice.
+     */
+    private static function onlyChangesFragment(string $location, ?string $currentUrl): bool
+    {
+        if ($currentUrl === null || !str_contains($location, '#')) {
+            return false;
+        }
+
+        if (str_starts_with($location, '#')) {
+            return true;
+        }
+
+        $target = parse_url($location);
+        $current = parse_url($currentUrl);
+
+        if ($target === false || $current === false) {
+            return false;
+        }
+
+        if (isset($target['host'])) {
+            // A protocol-relative location takes the current scheme. Browsers
+            // drop a default port from HX-Current-URL, while an APP_URL-built
+            // location may spell it out, so compare effective ports.
+            $currentScheme = strtolower($current['scheme'] ?? '');
+            $targetScheme = strtolower($target['scheme'] ?? $currentScheme);
+            $defaultPort = static fn(string $scheme): ?int => match ($scheme) {
+                'http' => 80,
+                'https' => 443,
+                default => null,
+            };
+
+            $sameOrigin =
+                $targetScheme === $currentScheme
+                && strtolower($target['host']) === strtolower($current['host'] ?? '')
+                && ($target['port'] ?? $defaultPort($targetScheme))
+                    === ($current['port'] ?? $defaultPort($currentScheme));
+
+            if (!$sameOrigin) {
+                return false;
+            }
+        } elseif (!str_starts_with($location, '/')) {
+            return false;
+        }
+
+        return (
+            ($target['path'] ?? '/') === ($current['path'] ?? '/')
+            && ($target['query'] ?? '') === ($current['query'] ?? '')
+        );
     }
 }

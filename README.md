@@ -722,7 +722,26 @@ status: 422, fragment: null)` is the corresponding shortcut for a
   `HX-Redirect` instead of a `3xx` — htmx follows redirects inside its XHR
   and would swap the target page into the form's `hx-target`, while
   `HX-Redirect` makes it navigate the whole page, which is what an action
-  redirect means.
+  redirect means. A redirect that only changes the `#fragment` of the page
+  already open (`/#contact` from `/`) gets `HX-Refresh` as well, because the
+  browser would only scroll to the anchor: htmx then reloads the page at the
+  new `#fragment`.
+- **Success in place** — `ActionResult::success($data, $status, $fragment)`
+  (status `200` by default) re-renders the page like `failure()`, with `$data`
+  as `form`, for a success that swaps in place under htmx (a thank-you note
+  replacing the form). A plain POST gets the whole page, and reloading it
+  resubmits the form, so answer those with `redirect()`:
+
+  ```php
+  if ($request->isHtmx()) {
+      return ActionResult::success(['sent' => true], fragment: 'inquiry');
+  }
+
+  $app->session()->flash('sent', true);
+
+  return ActionResult::redirect($request->basePath() . '/#inquiry');
+  ```
+
 - **Escape hatch** — return a full `RenderedResponse` for JSON, fragments
   (e.g. when `$request->isHtmx()`), or custom headers.
 

@@ -6,6 +6,7 @@ namespace Garner\Tests;
 
 use Garner\Core\Application;
 use Garner\Core\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -89,6 +90,114 @@ final class ActionTest extends TestCase
         self::assertSame('/subscribe/thanks', $response->header('HX-Redirect'));
         self::assertNull($response->location());
         self::assertSame('', $response->body());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function fragmentOnlyRedirects(): iterable
+    {
+        yield 'path with fragment' => ['/subscribe#form', 'http://localhost/subscribe'];
+        yield 'fragment only' => ['#form', 'http://localhost/subscribe'];
+        yield 'full URL' => ['http://localhost/subscribe#form', 'http://localhost/subscribe#top'];
+        yield 'same query' => ['/subscribe?list=news#form', 'http://localhost/subscribe?list=news'];
+        yield 'explicit default port' => [
+            'https://example.test:443/subscribe#form',
+            'https://example.test/subscribe',
+        ];
+        yield 'scheme in capitals' => [
+            'HTTP://localhost/subscribe#form',
+            'http://localhost/subscribe',
+        ];
+    }
+
+    #[DataProvider('fragmentOnlyRedirects')]
+    public function testHtmxRedirectToAFragmentOfTheOpenPageReloadsIt(
+        string $location,
+        string $currentUrl,
+    ): void {
+        // HX-Redirect to a URL that differs only in its #fragment would just
+        // scroll to the anchor; the page must reload to show the result.
+        $this->writeRedirectAction($location);
+
+        $response = $this->respond($this->formPost(
+            '/subscribe',
+            ['email' => 'a@example.test'],
+            [
+                'HTTP_HX_REQUEST' => 'true',
+                'HTTP_HX_CURRENT_URL' => $currentUrl,
+            ],
+        ));
+
+        self::assertSame(204, $response->status());
+        self::assertSame($location, $response->header('HX-Redirect'));
+        self::assertSame('true', $response->header('HX-Refresh'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function navigatingRedirects(): iterable
+    {
+        yield 'other path' => ['/subscribe/thanks#done', 'http://localhost/subscribe'];
+        yield 'other query' => ['/subscribe?sent=1#form', 'http://localhost/subscribe'];
+        yield 'other host' => ['https://example.test/subscribe#form', 'http://localhost/subscribe'];
+        yield 'other port' => [
+            'http://localhost:8001/subscribe#form',
+            'http://localhost:8000/subscribe',
+        ];
+        yield 'other scheme' => ['https://localhost/subscribe#form', 'http://localhost/subscribe'];
+        yield 'no fragment' => ['/subscribe', 'http://localhost/subscribe'];
+    }
+
+    #[DataProvider('navigatingRedirects')]
+    public function testHtmxRedirectThatLoadsAPageKeepsHxRedirect(
+        string $location,
+        string $currentUrl,
+    ): void {
+        $this->writeRedirectAction($location);
+
+        $response = $this->respond($this->formPost(
+            '/subscribe',
+            ['email' => 'a@example.test'],
+            [
+                'HTTP_HX_REQUEST' => 'true',
+                'HTTP_HX_CURRENT_URL' => $currentUrl,
+            ],
+        ));
+
+        self::assertSame(204, $response->status());
+        self::assertSame($location, $response->header('HX-Redirect'));
+        self::assertNull($response->header('HX-Refresh'));
+    }
+
+    public function testSuccessWithFragmentAnswersHtmxWithJustTheBlockAt200(): void
+    {
+        $this->writeFile('routes/subscribe/+action.php', <<<'PHP'
+            <?php
+
+            use Garner\Render\ActionResult;
+
+            return static fn(): ActionResult => ActionResult::success(
+                ['errors' => ['email' => 'none'], 'values' => ['email' => 'sent']],
+                fragment: 'subscribe_form',
+            );
+            PHP);
+
+        $htmx = $this->respond($this->formPost(
+            '/subscribe',
+            ['email' => 'a@example.test'],
+            [
+                'HTTP_HX_REQUEST' => 'true',
+            ],
+        ));
+        $plain = $this->respond($this->formPost('/subscribe', ['email' => 'a@example.test']));
+
+        self::assertSame(200, $htmx->status());
+        self::assertSame('FRAGMENT[none|sent:]', $htmx->body());
+        self::assertSame(200, $plain->status());
+        self::assertStringContainsString('<h1>Subscribe</h1>', $plain->body());
+        self::assertStringContainsString('FORM:none|sent', $plain->body());
     }
 
     public function testFailureReRendersPageWithFormDataAnd422(): void
@@ -748,6 +857,14 @@ final class ActionTest extends TestCase
                 'values' => ['email' => (string) (\$request->form()['email'] ?? '')],
             ], fragment: '{$fragment}');
             PHP);
+    }
+
+    private function writeRedirectAction(string $location): void
+    {
+        $this->writeFile('routes/subscribe/+action.php', sprintf('<?php return static fn(): Garner\Render\ActionResult => Garner\Render\ActionResult::redirect(%s);', var_export(
+            $location,
+            true,
+        )));
     }
 
     private function writeFile(string $relativePath, string $contents): void

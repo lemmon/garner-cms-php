@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ActionResult::success($data, $status, $fragment)`** re-renders the page
+  after a successful action, with `$data` as `form`, so an htmx form can swap
+  in a thank-you note. It replaces returning `failure()` with status `200`,
+  which worked but read wrong.
+
+### Fixed
+
+- **An htmx redirect to a `#fragment` of the page already open now reloads
+  it.** `ActionResult::redirect('/#contact')` from `/` answered `HX-Redirect`,
+  so the browser only scrolled to the anchor and the flash and new content
+  never showed. It now adds `HX-Refresh`, so htmx reloads the page at the
+  new anchor.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added

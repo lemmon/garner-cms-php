@@ -7,13 +7,15 @@ namespace Garner\Render;
 use Lemmon\Validator\ValidationError;
 
 /**
- * The outcome of a page action (+action.php) short of a full response. Three
+ * The outcome of a page action (+action.php) short of a full response. Four
  * constructors, each carrying a default a bare RenderedResponse gets wrong for
  * actions: failure() re-renders the page with its data exposed to the template
  * as `form` (422, the validation-failure status), optionally answering htmx
  * with a named template fragment instead of the whole page; invalid() is
  * failure() sugar for the lemmon/validator handoff every validated action
- * repeats; and redirect() answers Post/Redirect/Get with 303 See Other
+ * repeats; success() is the same re-render at 200, for a success that swaps
+ * in place (a thank-you note replacing the form) instead of redirecting; and
+ * redirect() answers Post/Redirect/Get with 303 See Other
  * (RenderedResponse::redirect() defaults to a method-preserving 308 — right
  * for canonical redirects, wrong here). Anything else — JSON, custom
  * fragments, custom headers — is the escape hatch: return a RenderedResponse
@@ -79,13 +81,40 @@ final class ActionResult
     }
 
     /**
+     * Re-render the page after a successful action, with $data available to
+     * the template as `form`: failure() at 200. Meant for htmx, with
+     * $fragment naming the block to swap in place (a thank-you note
+     * replacing the form). A plain POST gets the full page re-rendered, and
+     * reloading it resubmits the form, so for one prefer redirect():
+     *
+     * ```php
+     * if ($request->isHtmx()) {
+     *     return ActionResult::success(['sent' => true], fragment: 'inquiry');
+     * }
+     * return ActionResult::redirect($request->basePath() . '/thanks');
+     * ```
+     *
+     * @param array<string, mixed> $data
+     */
+    public static function success(
+        array $data = [],
+        int $status = 200,
+        ?string $fragment = null,
+    ): self {
+        return new self($data, $status, fragment: $fragment);
+    }
+
+    /**
      * Redirect after a successful action: 303 See Other by default, so the
      * client re-requests the target with GET (Post/Redirect/Get). Dispatch is
      * htmx-aware — an htmx POST is answered with 204 + HX-Redirect instead of
      * a 3xx, so htmx navigates the whole page rather than swapping the
      * redirect target into the form's hx-target. $status shapes the non-htmx
      * response only: an HX-Redirect navigation is always re-requested with
-     * GET, so a custom 3xx has nothing to say there.
+     * GET, so a custom 3xx has nothing to say there. An htmx redirect that
+     * only changes the #fragment of the page already open adds HX-Refresh,
+     * since the browser would otherwise just scroll to the anchor without
+     * loading anything.
      */
     public static function redirect(string $location, int $status = 303): self
     {
@@ -106,7 +135,7 @@ final class ActionResult
     }
 
     /**
-     * Redirect target, or null for a failure result.
+     * Redirect target, or null for a re-render result.
      */
     public function location(): ?string
     {
@@ -114,8 +143,8 @@ final class ActionResult
     }
 
     /**
-     * Template block to answer an htmx POST failure with, or null when the
-     * failure always re-renders the full page.
+     * Template block to answer an htmx POST re-render with, or null when the
+     * result always re-renders the full page.
      */
     public function fragment(): ?string
     {

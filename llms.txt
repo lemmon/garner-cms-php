@@ -402,7 +402,15 @@ must produce one of:
   Post/Redirect/Get success path. htmx-aware: an htmx POST (`HX-Request`)
   is answered with `204` + `HX-Redirect` instead of a `3xx`, so htmx
   navigates the whole page rather than swapping the redirect target into
-  the form's `hx-target`;
+  the form's `hx-target`. A redirect to a `#fragment` of the page already
+  open adds `HX-Refresh`, so the page reloads at that anchor instead of only
+  scrolling to it;
+- `Garner\Render\ActionResult::success(data = [], status = 200, fragment = null)`
+  — a success that swaps in place under htmx (a thank-you note replacing
+  the form): the same re-render as `failure()`, at `200`. Use it in an
+  `if ($request->isHtmx())` branch and `redirect()` for plain POSTs, which
+  would otherwise resubmit on reload. Don't return `failure()` with status
+  `200` for a success;
 - a `RenderedResponse` — escape hatch for JSON, HTMX fragments, or custom
   headers.
 

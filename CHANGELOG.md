@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-14
+
 ### Added
 
 - **`ActionResult::success($data, $status, $fragment)`** re-renders the page
@@ -878,7 +880,8 @@ Initial implementation of the agent-first, flat-file CMS.
 - **Tooling** — a single `composer check` gate running Mago (format + lint),
   PHPStan (level 7), and PHPUnit.
 
-[Unreleased]: https://github.com/lemmon/garner-cms-php/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/lemmon/garner-cms-php/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/lemmon/garner-cms-php/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/lemmon/garner-cms-php/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/lemmon/garner-cms-php/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/lemmon/garner-cms-php/compare/v0.8.0...v0.9.0

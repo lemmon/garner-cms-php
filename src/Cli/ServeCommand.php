@@ -14,8 +14,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Runs PHP's built-in server with Garner's router script and the configured
- * public directory. Deliberately thin: anything beyond the port (host, worker
- * count, ini settings) is a job for `php -S` itself.
+ * public directory. Deliberately thin: anything beyond the port and the listen
+ * address (worker count, ini settings) is a job for `php -S` itself.
  */
 #[AsCommand(name: 'serve', description: 'Run the local development server')]
 final class ServeCommand extends Command
@@ -51,6 +51,13 @@ final class ServeCommand extends Command
             null,
             InputOption::VALUE_REQUIRED,
             'Port to listen on; fails if it is taken (defaults to app.server.port, trying the next ones)',
+        );
+        $this->addOption(
+            'host',
+            null,
+            InputOption::VALUE_OPTIONAL,
+            'Accept connections from the local network: on every interface, or only on the given address',
+            false,
         );
         $this->addOption('open', null, InputOption::VALUE_NONE, 'Open the site in the browser');
         $this->addOption(
@@ -124,22 +131,46 @@ final class ServeCommand extends Command
             && function_exists('pcntl_exec')
             && ServeHelper::isSupported();
 
+        // false without --host, null for a bare --host (every interface), else
+        // the address typed. An IPv6 address goes in brackets.
+        $host = $input->getOption('host');
+        $host = match (true) {
+            $host === false => 'localhost',
+            !is_string($host) || $host === '' => '0.0.0.0',
+            str_contains($host, ':') && !str_starts_with($host, '[') => '[' . $host . ']',
+            default => $host,
+        };
+        $url = sprintf('http://%s:%d', $host === '0.0.0.0' ? 'localhost' : $host, $available);
+
         $output->writeln(sprintf(
-            'Serving <info>http://localhost:%d</info> (press %sCtrl+C to stop)',
-            $available,
+            'Serving <info>%s</info> (press %sCtrl+C to stop)',
+            $url,
             $listen ? 'o + Enter to open, ' : '',
         ));
+
+        if ($host === '0.0.0.0') {
+            $ip = self::networkAddress();
+            $output->writeln(
+                $ip !== null
+                    ? sprintf('On your network: <info>http://%s:%d</info>', $ip, $available)
+                    : 'Other devices on your network can use this machine\'s address.',
+            );
+        }
 
         $previewDrafts = $input->getOption('preview-drafts') === true;
 
         if ($previewDrafts || $this->app->previewsDrafts()) {
-            $output->writeln('<comment>Draft pages are served without a preview link.</comment>');
+            $output->writeln(
+                $host === 'localhost'
+                    ? '<comment>Draft pages are served without a preview link.</comment>'
+                    : '<comment>Draft pages are served without a preview link, to anyone on your network.</comment>',
+            );
         }
 
         $command = [
             PHP_BINARY,
             '-S',
-            'localhost:' . $available,
+            $host . ':' . $available,
             '-t',
             $publicPath,
             $this->app->corePath() . '/boot/server.php',
@@ -150,6 +181,7 @@ final class ServeCommand extends Command
             : $this->launch(
                 $command,
                 $output,
+                $url,
                 $available,
                 open: $input->getOption('open') === true,
                 listen: $listen,
@@ -204,6 +236,31 @@ final class ServeCommand extends Command
     }
 
     /**
+     * This machine's first IPv4 address other devices can use: not loopback,
+     * not link-local.
+     */
+    private static function networkAddress(): ?string
+    {
+        $interfaces = net_get_interfaces();
+
+        foreach ($interfaces === false ? [] : $interfaces as $interface) {
+            foreach ($interface['unicast'] ?? [] as $unicast) {
+                $ip = $unicast['address'] ?? '';
+
+                if (
+                    filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+                    && !str_starts_with($ip, '127.')
+                    && !str_starts_with($ip, '169.254.')
+                ) {
+                    return $ip;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Hands the terminal over to the server. With pcntl, the server replaces this
      * process, so Ctrl+C, SIGTERM and the exit code are all its own and nothing
      * can be orphaned. Without it (Windows, some minimal builds) it runs as a
@@ -219,12 +276,12 @@ final class ServeCommand extends Command
     private function launch(
         array $command,
         OutputInterface $output,
+        string $url,
         int $port,
         bool $open,
         bool $listen,
         bool $previewDrafts,
     ): int {
-        $url = 'http://localhost:' . $port;
         $onOpenFailure = function () use ($output, $url): void {
             $this->writeCliError($output, sprintf('Unable to open a browser. Visit %s', $url));
         };
@@ -232,6 +289,8 @@ final class ServeCommand extends Command
 
         // boot/server.php can only infer the root from a directory named public/.
         putenv('GARNER_PROJECT_ROOT=' . $root);
+        // Requests count as local whatever their host; see Env::isLocalhost().
+        putenv('GARNER_DEV_SERVER=1');
 
         if ($previewDrafts) {
             putenv('GARNER_PREVIEW_DRAFTS=1');

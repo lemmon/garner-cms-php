@@ -571,6 +571,8 @@ so run it in the background and read the URL it prints: the default is
 (without PHP's `pcntl` extension, or with `PHP_CLI_SERVER_WORKERS` set, only
 Ctrl+C / `SIGINT` to the process group is reliable).
 `--open` launches the user's browser; leave it out unless they ask for that.
+`--host` also makes the site reachable from other devices on the local network
+and prints that URL too; use it only when the user asks, e.g. to test on a phone.
 
 ## Caches And Generated Files
 

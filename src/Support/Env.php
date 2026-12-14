@@ -39,9 +39,17 @@ final class Env
      * `boot/app.php` (to pick Dotenv's cascade default) and `config/app.php` (to
      * default `app.debug`) so both agree on "local" without either one able to
      * silently drift from the other.
+     *
+     * A request to `garner serve` always counts as local, from any host: with
+     * `--host`, the server listens on a network address, so the host doesn't
+     * say "local" even for a request from this machine.
      */
     public static function isLocalhost(): bool
     {
+        if (getenv('GARNER_DEV_SERVER') === '1') {
+            return true;
+        }
+
         $host = (string) ($_SERVER['SERVER_NAME'] ?? $_SERVER['HTTP_HOST'] ?? '');
         $normalizedHost = strtolower(trim(explode(':', $host)[0]));
 

@@ -113,6 +113,21 @@ with `--open` to have it opened once the server is up. The shortcut needs the
 `pcntl` and `posix` extensions, so it isn't available on Windows. `--open` works
 there too, but a PHP with `pcntl` and no `posix` only prints the URL.
 
+To open the site from a phone or another computer on the same network, add
+`--host`. The server then listens on every network interface and also prints the
+address to use from other devices (`On your network: http://192.168.1.20:8000`).
+`--host 192.168.1.20` listens on that one address only. It is still the
+development server, debug pages included.
+
+For anything beyond the local network (HTTPS, a link to send a client, webhooks),
+use a tunnel such as Cloudflare's
+[Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/),
+pointed at the URL `garner serve` printed:
+
+```sh
+cloudflared tunnel --url http://localhost:8000
+```
+
 To keep `composer start` as an alias, turn off Composer's 300-second script
 timeout:
 
@@ -125,7 +140,7 @@ timeout:
 
 The command is a thin wrapper around PHP's built-in server and Garner's router
 script, which serves static files directly and hands everything else to Garner.
-For another host or other PHP options, run it yourself:
+For other PHP options, run it yourself:
 
 ```sh
 php -S localhost:8000 -t public vendor/garner/cms/boot/server.php

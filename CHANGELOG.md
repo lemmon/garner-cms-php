@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`garner serve --host`** accepts connections from the local network, to open
+  the site from a phone or another computer. A bare `--host` listens on every
+  interface and prints this machine's network address as well; `--host <address>`
+  listens on that address only. Requests still run as development, whichever
+  address they come in on.
+
 ## [0.11.1] - 2026-12-14
 
 ### Added

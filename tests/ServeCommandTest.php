@@ -82,6 +82,110 @@ final class ServeCommandTest extends TestCase
         yield 'IPv6' => ['[::1]'];
     }
 
+    public function testBareHostListensOnEveryInterface(): void
+    {
+        $port = $this->freePort();
+        $tester = $this->serve(['server' => ['port' => $port]], ['--host' => null]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertSame("0.0.0.0:{$port}", $this->launched[2] ?? null);
+        self::assertStringContainsString("Serving http://localhost:{$port}", $tester->getDisplay());
+        self::assertMatchesRegularExpression(
+            "~On your network: http://[\\d.]+:{$port}|this machine's address~",
+            $tester->getDisplay(),
+        );
+    }
+
+    #[DataProvider('hostAddresses')]
+    public function testHostAddressListensOnlyOnThatAddress(string $option, string $host): void
+    {
+        $port = $this->freePort();
+        $tester = $this->serve(['server' => ['port' => $port]], ['--host' => $option]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertSame("{$host}:{$port}", $this->launched[2] ?? null);
+        self::assertStringContainsString("Serving http://{$host}:{$port}", $tester->getDisplay());
+        self::assertStringNotContainsString('On your network', $tester->getDisplay());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function hostAddresses(): iterable
+    {
+        yield 'IPv4' => ['127.0.0.1', '127.0.0.1'];
+        yield 'IPv6' => ['::1', '[::1]'];
+        yield 'IPv6 in brackets' => ['[::1]', '[::1]'];
+    }
+
+    public function testWarnsThatDraftsAreVisibleOnTheNetwork(): void
+    {
+        $tester = $this->serve(['server' => ['port' => $this->freePort()]], [
+            '--host' => null,
+            '--preview-drafts' => true,
+        ]);
+
+        self::assertStringContainsString(
+            'Draft pages are served without a preview link, to anyone on your network.',
+            $tester->getDisplay(),
+        );
+    }
+
+    /**
+     * Listening on every interface makes PHP report the bind address as the
+     * server name, which isn't a local host, so the server has to say it is
+     * the development server or every request would run as production.
+     */
+    #[RequiresPhpExtension('pcntl')]
+    public function testHostKeepsTheDevelopmentEnvironment(): void
+    {
+        $this->writeFile('app/templates/default.twig', '');
+        $this->writeFile('routes/env/+controller.php', <<<'PHP'
+            <?php
+
+            use Garner\Content\Page;
+            use Garner\Content\Site;
+            use Garner\Core\Application;
+            use Garner\Render\RenderedResponse;
+
+            return static fn(?Page $page, Site $site, Application $app): RenderedResponse
+                => RenderedResponse::json([
+                    'environment' => $app->config('app.environment'),
+                    'debug' => $app->config('app.debug'),
+                ]);
+            PHP);
+
+        $port = $this->freePort();
+        $log = $this->root . '/server.log';
+        $process = $this->startServer(
+            $port,
+            ['--host'],
+            [
+                ['file', '/dev/null', 'r'],
+                ['file', $log,        'a'],
+                ['file', $log,        'a'],
+            ],
+            $pipes,
+        );
+        $url = "http://127.0.0.1:{$port}/env";
+
+        try {
+            self::assertTrue(
+                $this->waitFor(
+                    fn(): bool => $this->muted(static fn() => file_get_contents($url)) !== false,
+                ),
+                'Server did not start: ' . file_get_contents($log),
+            );
+            self::assertSame(
+                ['environment' => 'development', 'debug' => true],
+                json_decode((string) file_get_contents($url), true),
+            );
+        } finally {
+            proc_terminate($process, SIGKILL);
+            proc_close($process);
+        }
+    }
+
     public function testStrictPortFailsWhenTaken(): void
     {
         [$server, $port] = $this->occupyPort('127.0.0.1');
@@ -460,7 +564,7 @@ final class ServeCommandTest extends TestCase
 
     /**
      * @param array<string, mixed> $config
-     * @param array<string, string> $input
+     * @param array<string, string|bool|null> $input
      */
     private function serve(array $config, array $input = []): CommandTester
     {

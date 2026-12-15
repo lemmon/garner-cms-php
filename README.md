@@ -530,10 +530,8 @@ vendor/bin/garner page:list [path] [--drafts] [--json]   # route, id, title, dra
 vendor/bin/garner page:show <route-or-id> [--route] [--id] [--json]   # one page's metadata, content, files, template
 ```
 
-`page:show` accepts either a route path or a stable id; a route lookup
-includes drafts, but the id-lookup fallback only resolves visible pages
-(`findById()`'s existing contract), so a hidden page must be addressed by
-route. If the argument matches both a route and a _different_ page's id —
+`page:show` accepts either a route path or a stable id, and resolves drafts
+either way. If the argument matches both a route and a _different_ page's id —
 a nested page's id happening to equal another page's route text — it
 fails rather than guessing; pass `--route` or `--id` to say which one you
 mean.

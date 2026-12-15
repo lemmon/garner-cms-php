@@ -87,14 +87,15 @@ final class Pages
     }
 
     /**
-     * Find any page by its stable id (routable pages only). Resolution is
+     * Find any page by its stable id (routable pages only; published only,
+     * pass drafts: true to resolve a hidden page too). Resolution is
      * independent of where the page currently lives, so references survive moves.
      */
-    public function findById(string $id): ?Page
+    public function findById(string $id, bool $drafts = false): ?Page
     {
-        $path = $this->index->pathForId($id);
+        $path = $this->index->pathForId($id, $drafts);
 
-        return $path === null ? null : $this->find($path);
+        return $path === null ? null : $this->find($path, $drafts);
     }
 
     /**

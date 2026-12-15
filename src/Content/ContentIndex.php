@@ -148,9 +148,9 @@ final class ContentIndex
     /**
      * Resolve a page id to its current route path. Visible pages only, so a
      * reference to a hidden (draft, or beneath a draft ancestor) or missing page
-     * resolves to null.
+     * resolves to null, unless $drafts is true.
      */
-    public function pathForId(string $id): ?string
+    public function pathForId(string $id, bool $drafts = false): ?string
     {
         $this->ensureFresh();
 
@@ -161,7 +161,9 @@ final class ContentIndex
         }
 
         $statement = $pdo->prepare(
-            'SELECT path FROM pages WHERE id = :id AND hidden = 0 AND endpoint = 0 LIMIT 1',
+            'SELECT path FROM pages WHERE id = :id AND endpoint = 0'
+            . $this->hiddenClause($drafts)
+            . ' LIMIT 1',
         );
         $statement->execute([':id' => $id]);
         $row = $statement->fetch();
@@ -304,7 +306,7 @@ final class ContentIndex
 
     /**
      * SQL fragment excluding hidden pages, unless $drafts opts back in. Shared by
-     * children() and descendants() so the two conditions can't drift apart.
+     * every lookup that takes $drafts, so the conditions can't drift apart.
      */
     private function hiddenClause(bool $drafts): string
     {

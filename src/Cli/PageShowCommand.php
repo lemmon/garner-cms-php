@@ -81,14 +81,12 @@ final class PageShowCommand extends Command
     /**
      * Resolves the argument to a page, or writes a failure and returns null.
      * With neither --route nor --id, both interpretations are tried: a
-     * route lookup (which supports drafts) and an id lookup (which only
-     * resolves visible pages — findById()'s existing contract, the same one
-     * Site::findById() gives templates, so a hidden page must be addressed
-     * by route). If both resolve to *different* pages — a real id equal to
-     * some other page's route text, e.g. a nested page with id "pricing"
-     * while "/pricing" belongs to someone else — silently preferring one
-     * would misreport the other, so this asks the caller to disambiguate
-     * with --route/--id instead of guessing.
+     * route lookup and an id lookup, both including drafts. If both resolve
+     * to *different* pages — a real id equal to some other page's route
+     * text, e.g. a nested page with id "pricing" while "/pricing" belongs to
+     * someone else — silently preferring one would misreport the other, so
+     * this asks the caller to disambiguate with --route/--id instead of
+     * guessing.
      */
     private function resolve(
         OutputInterface $output,
@@ -112,7 +110,7 @@ final class PageShowCommand extends Command
         }
 
         if ($asId) {
-            $page = $pages->findById($argument);
+            $page = $pages->findById($argument, drafts: true);
 
             return $page ?? $this->failNull(
                 $output,
@@ -122,7 +120,7 @@ final class PageShowCommand extends Command
         }
 
         $byRoute = $pages->find(RoutePath::normalize($argument), drafts: true);
-        $byId = $pages->findById($argument);
+        $byId = $pages->findById($argument, drafts: true);
 
         if ($byRoute !== null && $byId !== null && $byRoute->path() !== $byId->path()) {
             return $this->failNull(

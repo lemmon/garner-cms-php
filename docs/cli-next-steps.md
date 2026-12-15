@@ -47,8 +47,6 @@ requests never rescan.
   [#28](https://github.com/lemmon/garner-cms-php/issues/28)
 - Removing store keys by prefix —
   [#29](https://github.com/lemmon/garner-cms-php/issues/29)
-- `findById()` for drafts, exposed by `page:show`'s id fallback —
-  [#30](https://github.com/lemmon/garner-cms-php/issues/30)
 - `media:clean` — [#32](https://github.com/lemmon/garner-cms-php/issues/32)
 
 ## Considered and left out

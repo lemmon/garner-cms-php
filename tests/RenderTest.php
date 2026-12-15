@@ -1732,6 +1732,30 @@ final class RenderTest extends TestCase
         self::assertNull($this->app()->pages()->findById('wip-id'));
     }
 
+    public function testFindByIdResolvesDraftPagesWhenAsked(): void
+    {
+        $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);
+        $this->writeEntry('wip', [
+            'id' => 'wip-id',
+            'created' => '2026-06-19',
+            'draft' => true,
+        ]);
+        $this->writeEntry('wip/nested', [
+            'id' => 'nested-id',
+            'created' => '2026-06-19',
+        ]);
+
+        $pages = $this->app()->pages();
+
+        $draft = $pages->findById('wip-id', drafts: true);
+        self::assertNotNull($draft);
+        self::assertSame('/wip', $draft->path());
+        self::assertTrue($draft->isDraft());
+        self::assertSame('/wip/nested', $pages->findById('nested-id', drafts: true)?->path());
+        self::assertNull($pages->findById('nested-id'));
+        self::assertNull($pages->findById('does-not-exist', drafts: true));
+    }
+
     public function testSiteFindByIdResolvesReference(): void
     {
         $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);

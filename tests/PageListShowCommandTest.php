@@ -290,17 +290,33 @@ final class PageListShowCommandTest extends TestCase
         );
     }
 
-    public function testADraftPageCannotBeAddressedByIdOnlyByRoute(): void
+    public function testShowsADraftPageById(): void
     {
         $this->writeEntry('blog/hello', ['id' => 'draft-id', 'title' => 'Hello', 'draft' => true]);
         $this->writeFile('app/templates/default.twig', '{{ page.title }}');
 
-        $byId = $this->runCommand(new PageShowCommand($this->app()), ['page' => 'draft-id']);
-        self::assertSame(Command::FAILURE, $byId->getStatusCode());
+        foreach ([['page' => 'draft-id'], ['page' => 'draft-id', '--id' => true]] as $input) {
+            $tester = $this->runCommand(new PageShowCommand($this->app()), $input);
 
-        $byRoute = $this->runCommand(new PageShowCommand($this->app()), ['page' => 'blog/hello']);
-        self::assertSame(Command::SUCCESS, $byRoute->getStatusCode());
-        self::assertStringContainsString('status:     draft', $byRoute->getDisplay());
+            self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+            self::assertStringContainsString('/blog/hello', $tester->getDisplay());
+            self::assertStringContainsString('status:     draft', $tester->getDisplay());
+        }
+    }
+
+    public function testShowsACascadeHiddenPageById(): void
+    {
+        $this->writeEntry('blog', ['title' => 'Blog', 'draft' => true]);
+        $this->writeEntry('blog/hello', ['id' => 'nested-id', 'title' => 'Hello']);
+        $this->writeFile('app/templates/default.twig', '{{ page.title }}');
+
+        $tester = $this->runCommand(new PageShowCommand($this->app()), ['page' => 'nested-id']);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString(
+            'hidden (cascaded from a draft ancestor)',
+            $tester->getDisplay(),
+        );
     }
 
     public function testFailsForAnUnknownRouteOrId(): void

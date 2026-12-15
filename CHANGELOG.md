@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Pages::findById($id, drafts: true)`** resolves a draft page, or a page
+  beneath a draft, by its id, matching `find()`, `children()` and `index()`.
+  The default and `site.findById()` in templates stay published-only.
+
+### Changed
+
+- **`page:show` finds drafts by id**, not only by route, so an agent holding
+  an id reference to a draft no longer has to look up its route first.
+
 ## [0.11.2] - 2026-12-14
 
 ### Added

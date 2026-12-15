@@ -347,15 +347,15 @@ final class PageShowCommand extends Command
             return ['name' => null, 'file' => $this->relativePath($templateFile)];
         }
 
-        $resolver = new TemplateResolver(
-            templatesPath: $this->app->projectPath('app') . '/templates',
-            defaultTemplate: (string) $this->app->config(
-                'app.rendering.default_template',
-                'default',
-            ),
-        );
-
         try {
+            $resolver = new TemplateResolver(
+                templatesPath: $this->app->projectPath('app') . '/templates',
+                defaultTemplate: $this->app->config()->string(
+                    'app.rendering.default_template',
+                    'default',
+                ),
+            );
+
             return ['name' => $resolver->resolvePageTemplate($page->template()), 'file' => null];
         } catch (RuntimeException $e) {
             return ['name' => null, 'file' => null, 'error' => $e->getMessage()];

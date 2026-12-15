@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Typed config readers.** `$app->config()` with no key returns a `Config`
+  with `string()`, `int()`, `bool()`, `array()` and `stringList()`, so app code
+  reads `$app->config()->string('mail.dsn')` instead of casting. A wrong type,
+  or a missing key with no default, throws naming the key instead of turning
+  into `""` or `[]`. `$app->config(key, default)` is unchanged.
 - **`Pages::findById($id, drafts: true)`** resolves a draft page, or a page
   beneath a draft, by its id, matching `find()`, `children()` and `index()`.
   The default and `site.findById()` in templates stay published-only.

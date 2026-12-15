@@ -49,6 +49,7 @@ final class Application
     private ?SessionStore $sessionStore = null;
     private ?SiteLoader $siteLoader = null;
     private ?StaticAssets $staticAssets = null;
+    private ?Config $configReader = null;
     private ?string $siteUrl = null;
     private ?Store $store = null;
     private ?TreeValidator $treeValidator = null;
@@ -359,20 +360,18 @@ final class Application
         return str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
     }
 
-    public function config(string $key, mixed $default = null): mixed
+    /**
+     * The config value at a dot path (`mail.dsn`), or $default when it isn't
+     * set. Without a key, the Config itself, for typed reads that need no
+     * cast: `$app->config()->string('mail.dsn')`.
+     *
+     * @return ($key is null ? Config : mixed)
+     */
+    public function config(?string $key = null, mixed $default = null): mixed
     {
-        $segments = explode('.', $key);
-        $value = $this->config;
+        $this->configReader ??= new Config($this->config);
 
-        foreach ($segments as $segment) {
-            if (!is_array($value) || !array_key_exists($segment, $value)) {
-                return $default;
-            }
-
-            $value = $value[$segment];
-        }
-
-        return $value;
+        return $key === null ? $this->configReader : $this->configReader->get($key, $default);
     }
 
     public function contentIndex(): ContentIndex
@@ -424,7 +423,7 @@ final class Application
     {
         return $this->siteLoader ??= new SiteLoader(
             contentPath: $this->projectPath('routes'),
-            defaultTitle: (string) $this->config('app.name', 'Garner'),
+            defaultTitle: $this->config()->string('app.name', 'Garner'),
             baseUrl: $this->siteUrl(),
         );
     }
@@ -495,7 +494,7 @@ final class Application
 
         return $this->siteRenderer ??= new TwigRenderer(
             templatesPath: $this->projectPath('app') . '/templates',
-            defaultTemplate: (string) $this->config('app.rendering.default_template', 'default'),
+            defaultTemplate: $this->config()->string('app.rendering.default_template', 'default'),
             markdownRenderer: $this->markdownRenderer(),
             options: $twigOptions,
             extensions: $this->twigExtensions(),

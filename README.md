@@ -1167,6 +1167,24 @@ Key-value store above), and
 `Origin` / `Sec-Fetch-Site` — answer 403; JSON APIs and header-less
 non-browser clients are unaffected).
 
+Each `config/*.php` file adds one top-level key named after the file, so a
+`config/mail.php` returning `['dsn' => ...]` is read as `mail.dsn`.
+`$app->config('mail.dsn')` returns the raw value, or the second argument when
+it isn't set. Without a key, `$app->config()` returns typed readers, so app code
+needs no casts and a misconfigured value fails right away, naming the key:
+
+```php
+$dsn = $app->config()->string('mail.dsn');
+$recipients = $app->config()->stringList('notify.recipients');
+$port = $app->config()->int('mail.port', 587);
+```
+
+`string()`, `int()`, `bool()`, `array()` and `stringList()` each take an
+optional default, used when the key is missing or null. Without a default, a
+missing key throws, as does a value of another type. Nothing is converted: an
+env value is always a string, so cast it in the config file
+(`(int) (Env::get('MAIL_PORT') ?? 587)`).
+
 `vendor/bin/garner id:generate [--count=N] [--json]` prints one or more fresh ids
 from the project's configured `ids.generator` — the same primitive `page:create`
 calls internally, useful from the shell or a script that needs an id (e.g.

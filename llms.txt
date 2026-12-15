@@ -375,6 +375,15 @@ array, e.g. to validate several parameters through one schema
 The raw `queryString()` string exists for URL reconstruction, not
 parameter reads.
 
+Each `config/*.php` file adds one top-level config key named after the file,
+so `config/mail.php` returning `['dsn' => ...]` is read as `mail.dsn`. Read
+config with the typed readers on `$app->config()` instead of casting
+`$app->config(key)`: `string(key)`, `int(key)`, `bool(key)`, `array(key)` and
+`stringList(key)`, each with an optional default. They throw, naming the key,
+when the value is missing with no default or has another type. Cast env
+values (always strings) in the config file, e.g.
+`(int) (Env::get('MAIL_PORT') ?? 587)`.
+
 Cross-site form POSTs are rejected with a 403 by default (origin check;
 stateless CSRF protection). Same-origin forms, JSON APIs, and non-browser
 clients are unaffected. Off-switch: `app.csrf.check_origin => false`.

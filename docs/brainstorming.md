@@ -406,6 +406,8 @@ in this log. [#15](https://github.com/lemmon/garner-cms-php/issues/15).
 
 ### 2026-07-24 — config() returns mixed, so every read is a cast
 
+Implemented on 2026-12-15 as typed readers on `$app->config()`
+(`string()`, `int()`, `bool()`, `array()`, `stringList()`).
 [#16](https://github.com/lemmon/garner-cms-php/issues/16).
 
 ### 2026-07-24 — Absolute URLs with query strings are hand-assembled

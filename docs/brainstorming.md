@@ -375,9 +375,9 @@ link. Entries that were decided rather than deferred keep their reasoning here.
 ### 2026-07-02 — Endpoints cannot reference each other's URLs
 
 A `/robots.txt` controller hand-composes `$site->url() . '/sitemap.txt'`,
-because endpoints are invisible to traversal by design. Tracked with the
-2026-07-24 query-string finding in
-[#17](https://github.com/lemmon/garner-cms-php/issues/17).
+because endpoints are invisible to traversal by design. Implemented on
+2026-12-15 as `site.url(path)`, together with the 2026-07-24 query-string
+finding. [#17](https://github.com/lemmon/garner-cms-php/issues/17).
 
 ### 2026-07-02 — Form submissions / POST handling
 
@@ -413,7 +413,8 @@ Implemented on 2026-12-15 as typed readers on `$app->config()`
 ### 2026-07-24 — Absolute URLs with query strings are hand-assembled
 
 An emailed one-time-token link is built by concatenation and
-`http_build_query()`. [#17](https://github.com/lemmon/garner-cms-php/issues/17).
+`http_build_query()`. Implemented on 2026-12-15 as `$app->url(path, query)`.
+[#17](https://github.com/lemmon/garner-cms-php/issues/17).
 
 ### 2026-07-24 — The validator-to-ActionResult handoff repeats verbatim
 

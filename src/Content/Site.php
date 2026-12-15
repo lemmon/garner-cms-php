@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Garner\Content;
 
+use Garner\Support\Url;
+
 final class Site
 {
     /**
@@ -17,11 +19,15 @@ final class Site
 
     /**
      * The site's base URL (scheme://host), without a trailing slash. Resolved from
-     * the `app.url` config when set, otherwise inferred from the request.
+     * the `app.url` config when set, otherwise inferred from the request. With
+     * a path, and optionally a query, the absolute URL for it:
+     * `site.url('/sitemap.txt')`, `site.url('/confirm', {token: token})`.
+     *
+     * @param array<array-key, mixed> $query
      */
-    public function url(): string
+    public function url(string $path = '', array $query = []): string
     {
-        return $this->url;
+        return Url::compose($this->url, $path, $query);
     }
 
     public function title(): string

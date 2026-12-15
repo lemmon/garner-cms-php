@@ -25,6 +25,7 @@ use Garner\Support\IdGenerator;
 use Garner\Support\IdGeneratorType;
 use Garner\Support\PhpFile;
 use Garner\Support\SecureRandomIdGenerator;
+use Garner\Support\Url;
 use RuntimeException;
 use Twig\Environment;
 
@@ -445,6 +446,21 @@ final class Application
     public function siteUrl(): string
     {
         return $this->siteUrl ??= $this->resolveSiteUrl();
+    }
+
+    /**
+     * The absolute URL for a path on this site, with an optional query
+     * encoded per RFC 3986: `$app->url('/confirm', ['token' => $token])`.
+     * Use it for emailed links, and for endpoints, which have no page to take
+     * url() from, instead of concatenating. For links sent elsewhere, such as
+     * emails, set `app.url`: otherwise the origin comes from the request's
+     * Host header, which the sender controls.
+     *
+     * @param array<array-key, mixed> $query
+     */
+    public function url(string $path = '', array $query = []): string
+    {
+        return Url::compose($this->siteUrl(), $path, $query);
     }
 
     private function resolveSiteUrl(): string

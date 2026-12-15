@@ -1207,6 +1207,14 @@ in templates and via `Application::siteUrl()`. It is inferred from each request 
 default; set `app.url` (or the `APP_URL` env) to pin a canonical origin — needed
 for CLI builds, sitemaps, and stable canonical URLs.
 
+For an absolute URL that isn't a page's own, such as an endpoint or an emailed
+link, pass a path and an optional query instead of concatenating:
+`site.url('/sitemap.txt')` in templates, `$app->url('/confirm', ['ref' => $ref])`
+in PHP. The query is encoded per RFC 3986 (spaces as `%20`); the path is used as
+given. Set `app.url` before sending such links anywhere, such as emailed
+confirmation links: without it the origin comes from the request's `Host`
+header, which whoever sends the request controls.
+
 One rule across the API: **`url()` means absolute URL, `path()` means route path.**
 `page.url` is the page's full URL (`site.url` plus the route path, e.g.
 `https://example.com/about`) — ready for hrefs, sitemaps, `og:url`, and

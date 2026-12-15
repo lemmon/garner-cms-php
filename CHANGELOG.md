@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Pages::findById($id, drafts: true)`** resolves a draft page, or a page
   beneath a draft, by its id, matching `find()`, `children()` and `index()`.
   The default and `site.findById()` in templates stay published-only.
+- **`site.url(path, query)` and `$app->url(path, query)`** compose an
+  absolute URL on the site: base URL, path, and a query encoded per RFC 3986.
+  For endpoints and emailed links, which have no page `url()` to use.
+  `site.url` with no arguments is unchanged.
 - **`$app->isDebug()`** reads `app.debug` for the engine and for app code.
 
 ### Changed

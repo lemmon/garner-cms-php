@@ -146,6 +146,11 @@ Useful values in templates:
 - `site`: site data and traversal helpers.
 - `content`: parsed content files for the current page.
 - `page.url`: absolute URL.
+- `site.url(path, query)`: absolute URL for any path, such as an endpoint
+  (`site.url('/sitemap.txt')`). In PHP, `$app->url(path, query)`, e.g. for
+  emailed links. Use these instead of concatenating `site.url` and
+  `http_build_query()`. Emailed links need `app.url` (`APP_URL`) set, since
+  otherwise the origin comes from the request's `Host` header.
 - `page.path`: route path only.
 - `site.children`: home plus the top-level pages, excluding hidden pages.
 - `site.index`: home plus every page under it, excluding hidden pages.

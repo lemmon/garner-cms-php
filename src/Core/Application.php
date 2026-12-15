@@ -68,6 +68,16 @@ final class Application
     }
 
     /**
+     * Whether debug mode is on (`app.debug`). Read through filter_var() rather
+     * than a cast, so an env string a site's config passes straight through
+     * ("false", "0", "off") turns it off instead of on.
+     */
+    public function isDebug(): bool
+    {
+        return filter_var($this->config('app.debug'), FILTER_VALIDATE_BOOL);
+    }
+
+    /**
      * The current HTTP request: the instance injected at construction (tests,
      * custom boot), otherwise built from PHP's globals on first use.
      */
@@ -563,7 +573,7 @@ final class Application
             return $configured;
         }
 
-        return (bool) $this->config('app.debug', false) ? 'scan' : 'locked';
+        return $this->isDebug() ? 'scan' : 'locked';
     }
 
     private function makeIdGenerator(mixed $configured): IdGenerator
@@ -648,9 +658,7 @@ final class Application
      */
     private function twigOptions(array $config): array
     {
-        $debug = is_bool($config['debug'] ?? null)
-            ? $config['debug']
-            : (bool) $this->config('app.debug', false);
+        $debug = is_bool($config['debug'] ?? null) ? $config['debug'] : $this->isDebug();
 
         $autoReload = is_bool($config['auto_reload'] ?? null) ? $config['auto_reload'] : $debug;
         $options = [

@@ -17,11 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Pages::findById($id, drafts: true)`** resolves a draft page, or a page
   beneath a draft, by its id, matching `find()`, `children()` and `index()`.
   The default and `site.findById()` in templates stay published-only.
+- **`$app->isDebug()`** reads `app.debug` for the engine and for app code.
 
 ### Changed
 
 - **`page:show` finds drafts by id**, not only by route, so an agent holding
   an id reference to a draft no longer has to look up its route first.
+
+### Fixed
+
+- **`app.debug` set from an env string no longer turns debug on.** A site
+  config passing `Env::get('APP_DEBUG')` straight through gave `"false"`, which
+  a cast read as true, showing debug error pages in production. `app.debug` is
+  now read like `preview.drafts`: `"true"`, `"1"`, `"on"` and `"yes"` mean on,
+  anything else off.
 
 ## [0.11.2] - 2026-12-14
 

@@ -17,7 +17,7 @@ final class ErrorHandler
 
     public function register(): void
     {
-        $debug = (bool) $this->app->config('app.debug', false);
+        $debug = $this->app->isDebug();
 
         ini_set('display_errors', $debug ? '1' : '0');
         ini_set('display_startup_errors', $debug ? '1' : '0');
@@ -60,7 +60,7 @@ final class ErrorHandler
     private function respondHtml(Throwable $throwable): never
     {
         $title = 'Garner Error';
-        $debug = (bool) $this->app->config('app.debug', false);
+        $debug = $this->app->isDebug();
 
         if ($debug) {
             $rendered = $this->renderDebugHtml($throwable);

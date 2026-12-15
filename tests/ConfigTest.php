@@ -6,6 +6,7 @@ namespace Garner\Tests;
 
 use Garner\Core\Application;
 use Garner\Core\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -104,5 +105,33 @@ final class ConfigTest extends TestCase
         self::assertSame('fallback', $app->config('mail.missing', 'fallback'));
         self::assertSame('smtp://localhost', $app->config()->string('mail.dsn'));
         self::assertSame($app->config(), $app->config());
+    }
+
+    /**
+     * @return iterable<string, array{mixed, bool}>
+     */
+    public static function debugValues(): iterable
+    {
+        yield 'true' => [true, true];
+        yield 'false' => [false, false];
+        yield 'unset' => [null, false];
+        yield 'env "true"' => ['true', true];
+        yield 'env "1"' => ['1', true];
+        yield 'env "false"' => ['false', false];
+        yield 'env "0"' => ['0', false];
+        yield 'env "off"' => ['off', false];
+        yield 'env ""' => ['', false];
+    }
+
+    #[DataProvider('debugValues')]
+    public function testIsDebugReadsEnvStringsAsBooleans(mixed $configured, bool $expected): void
+    {
+        $app = new Application(
+            corePath: dirname(__DIR__),
+            projectRootPath: dirname(__DIR__),
+            config: ['app' => ['debug' => $configured]],
+        );
+
+        self::assertSame($expected, $app->isDebug());
     }
 }

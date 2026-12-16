@@ -16,19 +16,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reads `$app->config()->string('mail.dsn')` instead of casting. A wrong type,
   or a missing key with no default, throws naming the key instead of turning
   into `""` or `[]`. `$app->config(key, default)` is unchanged.
+  ([#16](https://github.com/lemmon/garner-cms-php/issues/16))
 - **`Pages::findById($id, drafts: true)`** resolves a draft page, or a page
   beneath a draft, by its id, matching `find()`, `children()` and `index()`.
   The default and `site.findById()` in templates stay published-only.
+  ([#30](https://github.com/lemmon/garner-cms-php/issues/30))
 - **`site.url(path, query)` and `$app->url(path, query)`** compose an
   absolute URL on the site: base URL, path, and a query encoded per RFC 3986.
   For endpoints and emailed links, which have no page `url()` to use.
   `site.url` with no arguments is unchanged.
+  ([#17](https://github.com/lemmon/garner-cms-php/issues/17))
 - **`$app->isDebug()`** reads `app.debug` for the engine and for app code.
 
 ### Changed
 
 - **`page:show` finds drafts by id**, not only by route, so an agent holding
   an id reference to a draft no longer has to look up its route first.
+  ([#30](https://github.com/lemmon/garner-cms-php/issues/30))
 
 ### Fixed
 
@@ -47,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface and prints this machine's network address as well; `--host <address>`
   listens on that address only. Requests still run as development, whichever
   address they come in on.
+  ([#41](https://github.com/lemmon/garner-cms-php/issues/41))
 
 ## [0.11.1] - 2026-12-14
 
@@ -56,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after a successful action, with `$data` as `form`, so an htmx form can swap
   in a thank-you note. It replaces returning `failure()` with status `200`,
   which worked but read wrong.
+  ([#43](https://github.com/lemmon/garner-cms-php/issues/43))
 
 ### Fixed
 
@@ -64,6 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the browser only scrolled to the anchor and the flash and new content
   never showed. It now adds `HX-Refresh`, so htmx reloads the page at the
   new anchor.
+  ([#42](https://github.com/lemmon/garner-cms-php/issues/42))
 
 ## [0.11.0] - 2026-12-04
 
@@ -231,7 +238,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope.** `app/routes.php`, `+controller.php`, `+action.php`,
   `app/controllers/*.php`, `app/twig.php`, and `config/*.php` were each
   `require`d inside the method that went on to use its own locals, so an
-  ordinary top-level assignment silently replaced them — a routes file
+  ordinary top-level assignment silently replaced them: a routes file
   that looped `foreach (... as $path)` made every request match the last
   route in the loop, shadowing the whole filesystem tree with no error.
   Each file is now loaded in an isolated scope via the new
@@ -316,7 +323,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Action-only endpoints** — a directory with `+action.php` and no page
+- **Action-only endpoints**: a directory with `+action.php` and no page
   entry file now routes, even without a `+controller.php`. Previously a
   directory with only `+action.php` indexed as neither a page nor an
   endpoint and 404'd on every request, with `+action.php` never `require`d
@@ -324,7 +331,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tree the same way a controller-only endpoint already is. An endpoint with
   no co-located `+template.twig` has no page to re-render a `failure()`/
   `invalid()` result into, so an action dispatched there must return a
-  `RenderedResponse` or `ActionResult::redirect()` instead — returning either
+  `RenderedResponse` or `ActionResult::redirect()` instead; returning either
   of the other two throws a `RuntimeException` at dispatch time instead of
   silently 404ing or crashing the renderer. Adding a `+template.twig` (see
   "Action-only endpoints" in the README) gives it something to re-render
@@ -333,11 +340,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Method dispatch is now strict and uniform on every route shape, with no
-  exceptions** — a deliberate, opinionated simplification, not just an
+  exceptions**: a deliberate, opinionated simplification, not just an
   addition. Exactly two verbs are ever handled: `GET`/`HEAD` always belongs
   to the controller and/or the page template, `POST` always belongs
   exclusively to `+action.php` when one exists, and nothing else is ever
-  dispatched. A controller is GET/HEAD only, full stop — it is simply never
+  dispatched. A controller is GET/HEAD only, full stop: it is simply never
   invoked for `POST` or any other verb, whether or not an action exists; a
   `POST` with no matching `+action.php` is a `405`, not a fallback to the
   controller. The old "controller rescues an unhandled verb with a
@@ -351,24 +358,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The root page's fallback id is now `home`, not `routes`.** A page with no
   explicit `id` inherits its directory name, which for the root was the
-  content directory's own name (`routes` by default) — an internal folder
+  content directory's own name (`routes` by default), an internal folder
   name nobody chose for a home page. The root now falls back to
   `PageMeta::ROOT_ID` (`home`); every other page is unchanged, and an
   explicit `id` still wins, the root's included. This is a breaking change
   for a site whose root `+page.json` has no `id`: `findById('routes')` (or
   anything else that stored that id) no longer resolves, and a `/home` page
   that also has no explicit `id` now collides with the root in the global id
-  namespace — the index build rejects it and `validate` reports the
+  namespace: the index build rejects it and `validate` reports the
   duplicate. Give either page an explicit `id` to keep the old value or
   resolve the clash. The index schema version is bumped, so an existing
   `runtime/index.sqlite` re-derives the root row on the next request in
-  either index mode — no manual `reindex` needed.
+  either index mode, with no manual `reindex` needed.
+  ([#1](https://github.com/lemmon/garner-cms-php/issues/1))
 
 ### Fixed
 
 - **CLI inspection commands could report a stale index after a content
   edit.** With no `APP_DEBUG` set, the CLI has no host to infer development
-  from, so the index mode defaulted to `locked` — which trusts the built
+  from, so the index mode defaulted to `locked`, which trusts the built
   index until a `reindex` or schema bump. `page:list`, `page:show`, and
   `page:preview --open` (for a page's cascaded hidden state) would then keep
   reporting ids, titles, and pages from before the edit, silently. They now
@@ -382,7 +390,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`site.index()` and `site.children()` returned nothing without a home
   page.** When `/` was a route endpoint (e.g. a root that only redirects) or
   had no entry at all, both returned an empty collection even though the
-  pages beneath `/` were indexed and routable — a sitemap built on
+  pages beneath `/` were indexed and routable, so a sitemap built on
   `site.index()` came out empty with no error. Both now list those pages,
   with home first only when it exists. `children()` of `/` needed an index
   query change too: without a home page, top-level pages have no parent page
@@ -397,13 +405,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`id:generate [--count=N] [--json]` CLI command** — prints one or more
+- **`id:generate [--count=N] [--json]` CLI command**: prints one or more
   fresh ids from the project's configured `ids.generator`, the same
   primitive `page:create` calls internally. Useful from the shell or a
   script that needs an id without hand-rolling one in a format the project
   may not actually be configured for. `--count` accepts 1–10000.
 
-- **`page:list [path] [--drafts] [--json]` CLI command** — read-only listing
+- **`page:list [path] [--drafts] [--json]` CLI command**: read-only listing
   of the page tree (route path, id, title, draft/hidden state), optionally
   scoped to a subtree. Excludes route endpoints, the same way `site.index`
   and `children()` do. `--drafts` includes explicit drafts and pages hidden
@@ -411,22 +419,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   respectively in the human-readable output. Reads the derived index
   directly (new `ContentIndex::listingRowForPath()`/`listingDescendants()`)
   rather than hydrating full `Page` objects, so listing cost scales with the
-  index read, not with total site content — and a malformed sibling content
+  index read, not with total site content, and a malformed sibling content
   file anywhere in the tree can't abort an unrelated listing.
 
-- **`page:show <route-or-id> [--route] [--id] [--json]` CLI command** —
+- **`page:show <route-or-id> [--route] [--id] [--json]` CLI command**:
   inspects one page: resolved metadata (shown in full in both text and
   JSON output), content files paired with the key and Twig accessor each
   parses into (bracket notation for a key that isn't a valid Twig
-  identifier — e.g. a double-extension file like `main.md.json`, which keys
+  identifier, e.g. a double-extension file like `main.md.json`, which keys
   as the literal `main.md`, not the nested `content.main.md` dot-access it
   would otherwise look like), page-owned file assets with size/MIME
   type/sidecar metadata, and the template that would render it (a
   co-located `+template.twig`, the resolved named/default template, or the
   error if neither resolves). The bare argument tries both a route path and
-  a stable id — a route lookup includes drafts, but the id fallback only
+  a stable id. A route lookup includes drafts, but the id fallback only
   resolves visible pages, matching `findById()`'s existing contract (the
-  same one `Site::findById()` gives templates) — and fails asking for
+  same one `Site::findById()` gives templates). It fails asking for
   `--route`/`--id` when both interpretations resolve to _different_ pages
   (a nested page's id happening to equal another page's route text) rather
   than silently guessing one. A route resolving to a controller-only
@@ -437,35 +445,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   present.
 
 - **`page:draft <route> [--json]` / `page:publish <route> [--json]` CLI
-  commands** — toggle a page's own `draft` flag without hand-editing
+  commands**: toggle a page's own `draft` flag without hand-editing
   `+page.json`. `page:draft` sets `"draft": true`; `page:publish` removes
   the key entirely (absence is what `PageMeta::isDraft()` and `page:create`
   already treat as published) rather than writing `false`. Both are no-ops
   that report the current state, not an error, when the page is already in
-  the target state. Only edit a `+page.json` entry — a page backed by
+  the target state. Only edit a `+page.json` entry: a page backed by
   `+page.yaml`/`+page.yml` fails with a message naming the command, the
   same restriction `page:preview` already applies to its own mutations. The
   entry is decoded and re-encoded in JSON object mode rather than through
   the usual associative-array parse, so unrelated freeform metadata survives
-  untouched — an empty `{}`/`[]`, a whole-number float, or an integer too
+  untouched: an empty `{}`/`[]`, a whole-number float, or an integer too
   large for a native int no longer change shape or lose precision on the way
   back to disk. Each successful write rebuilds `runtime/index.sqlite`
   immediately (rather than leaving it to the next request's freshness check),
   since two edits to the same page within one wall-clock second can otherwise
   hash to the same index fingerprint and leave a stale, wrong hidden state on
-  disk. Neither command reports the pages a cascade hides underneath — see
+  disk. Neither command reports the pages a cascade hides underneath; see
   Open Question 2 in `docs/cli-next-steps.md`, resolved for these two
   commands specifically (inline) but still open for the rest of the family.
 
-- **`store:add <key> <json>` / `store:count [prefix]` CLI commands** — round
+- **`store:add <key> <json>` / `store:count [prefix]` CLI commands**: round
   out the `store:*` family with the two gaps `docs/cli-next-steps.md` flagged
   as parity fills. `store:add` is the CLI twin of `Store::add()`: it inserts
   only when the key is absent and reports which happened through the exit
-  code alone (`Command::SUCCESS` on insert, `Command::FAILURE` — with a
-  message, but no extra read — when the key already exists), so a script
+  code alone (`Command::SUCCESS` on insert, `Command::FAILURE`, with a
+  message but no extra read, when the key already exists), so a script
   gets the atomic uniqueness answer `add()` provides instead of racing itself
   with a `store:get` check first. `store:count` prints a bare, undecorated
-  integer — the same count `store:list --json | jq length` gives today, but
+  integer, the same count `store:list --json | jq length` gives today, but
   without loading every value to get it.
 
 ### Fixed
@@ -473,7 +481,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Descendant traversal's subtree match was ASCII case-insensitive.**
   `page.index()`, `site.index()`, and `page:list [path]` all resolve
   descendants through `ContentIndex::descendants()`, which matched the
-  route prefix with SQL `LIKE` — case-insensitive by default in SQLite. A
+  route prefix with SQL `LIKE`, case-insensitive by default in SQLite. A
   scope path differing in case from an indexed route, or two routes on a
   case-sensitive filesystem differing only by case (`/blog` vs. `/Blog`),
   could pull an unrelated subtree into the results. Switched to a
@@ -484,36 +492,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`draft_preview` links** — a draft page carrying `"draft_preview": "<value>"`
+- **`draft_preview` links**: a draft page carrying `"draft_preview": "<value>"`
   in `+page.json` answers at `/path?preview=<value>` instead of 404ing, with
   `X-Robots-Tag: noindex` on the response. A soft, unlisted-link gate for
-  handing an unpublished page to a client for review — not a mechanism for
+  handing an unpublished page to a client for review, not a mechanism for
   protecting sensitive data; the value is a plain string and reuse across
   pages is expected. `Pages::find($path, drafts: true)` and
   `ContentIndex::rowForPath()` back the lookup; `Page::draftPreview()` exposes
   the stored value. Manage it with the new `page:preview` CLI command
   (`--set`, `--generate`, `--clear`, or no flag to report the current state).
 
-- **`page:preview --open`** — a lighter-weight preview path alongside
+- **`page:preview --open`**: a lighter-weight preview path alongside
   `draft_preview`: issues a one-time token for a draft page, stored only in
   the disposable application cache (never written to `+page.json`), and
   best-effort opens it in the local default browser (always printing the
-  link too). The token is consumed on first use — `PublicSite` checks it via
+  link too). The token is consumed on first use: `PublicSite` checks it via
   a new `PublicSite::EPHEMERAL_PREVIEW_CACHE_PREFIX`-keyed lookup alongside
   the `draft_preview` check, and it can only ever be redeemed on the machine
   that generated it, since the cache file isn't shared across environments.
   `--base-url` (or `app.url`) supplies the origin to build the link from.
   Unused tokens are discarded after `app.preview.open_ttl` seconds (default
-  `1800`) — deliberately generous, since the TTL is housekeeping rather than
+  `1800`), deliberately generous, since the TTL is housekeeping rather than
   a security boundary here.
 
-- **`ActionResult::invalid($errors, values:, fragment:)`** — sugar for the
+- **`ActionResult::invalid($errors, values:, fragment:)`**: sugar for the
   `lemmon/validator` `tryValidate()` handoff: it passes the tuple's
   `list<ValidationError>` through as `form.errors` and the supplied validated
   value as `form.values`, without reshaping either. It defaults to 422 and
   accepts the same optional Twig fragment as `failure()`.
 
-- **`Page::parent()` and `Page::ancestors()`** — resolve the page tree upward,
+- **`Page::parent()` and `Page::ancestors()`**: resolve the page tree upward,
   mirroring `children()`/`index()`. `parent()` returns the nearest ancestor
   page; `ancestors()` returns the full chain as a `PageCollection`, root first.
   Plain grouping directories with no page entry are skipped. Home, endpoints,
@@ -554,12 +562,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A `.env` file with no `APP_ENV` set could silently flip a non-localhost deploy
   to `environment: "development"`.** Symfony Dotenv's `loadEnv()` always writes
-  _some_ value into `$_ENV['APP_ENV']` when the file doesn't define it — its own
-  cascade-file-selection default — and `boot/app.php` hardcoded that default to
+  _some_ value into `$_ENV['APP_ENV']` when the file doesn't define it (its own
+  cascade-file-selection default), and `boot/app.php` hardcoded that default to
   `'development'`. Since `config/app.php` only falls back to its host-based
   default ("production" unless `localhost`/`127.0.0.1`/`::1`) when `APP_ENV` is
   genuinely unset, Dotenv's injected value silently won instead, regardless of
-  host or `.env` content — while `app.debug` (computed independently) stayed
+  host or `.env` content, while `app.debug` (computed independently) stayed
   correctly `false`, a split-brain state. A production deploy with a `.env` that
   only sets `APP_URL` (as scaffolded) would run with `is_production === false`.
   `boot/app.php` now passes Dotenv's default based on the same host check
@@ -571,7 +579,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Disposable application cache** — `$app->cache()` stores recomputable
+- **Disposable application cache**: `$app->cache()` stores recomputable
   site-wide values in a lazily created SQLite file under
   `runtime/cache/data.sqlite` (`app.cache.path` config). The small API provides
   `get()`, `set()` with optional TTL, `has()`, `remove()`, `remember()`, and
@@ -606,45 +614,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`Request::queryParam(name, default = null)` and `Request::queryParams()`**
-  — parsed query-parameter accessors, closing the gap that forced userland
+- **`Request::queryParam(name, default = null)` and `Request::queryParams()`**:
+  parsed query-parameter accessors, closing the gap that forced userland
   into `parse_str($request->queryString(), ...)` plus hand-rolled
   `is_string()` guards for something as routine as reading `?uuid=...`.
   `queryParam()` returns the parameter as a string, or the default when it
-  is absent — or arrives in a non-scalar shape like `name[]=x`, which reads
+  is absent, or arrives in a non-scalar shape like `name[]=x`, which reads
   as absent rather than throwing, the same untrusted-input policy `cookie()`
   already established. `queryParams()` returns the whole parsed query as an
   array (nested names like `filter[a]` arrive as arrays), the shape a schema
-  validator consumes in one call — mirroring how `form()` already serves
+  validator consumes in one call, mirroring how `form()` already serves
   the request body. `queryString()` keeps returning the raw string verbatim;
   that remains the right surface for URL reconstruction (canonical
   redirects), just not for parameter reads.
 
-- **Key-value store** — `$app->store()` gives actions and controllers
+- **Key-value store**: `$app->store()` gives actions and controllers
   durable site-wide storage: string keys, JSON values, backed by a single
   SQLite file (`storage/store.sqlite`, `app.store.path` config) created
   lazily on first write. This is the "keep something" half of the action
-  layer — a notify-me form finally has somewhere framework-provided to put
+  layer: a notify-me form finally has somewhere framework-provided to put
   its email addresses instead of bring-your-own PDO. `add()` is the
   uniqueness primitive (atomic insert-if-absent, `false` when the key
-  exists — no check-then-insert race between concurrent POSTs), `set()` is
+  exists, with no check-then-insert race between concurrent POSTs), `set()` is
   the upsert, and `get()`/`has()`/`remove()` match the `Session` surface
   exactly. `items(prefix)` lists a key namespace as an Illuminate
   Collection keyed by full key; `count(prefix)` answers "how many" without
   loading values. Multi-item data follows a one-key-per-item convention
   (`email:<hash>`), with key construction deliberately left in userland.
-  The value contract is "JSON-encodable in, decoded value out" — objects
+  The value contract is "JSON-encodable in, decoded value out": objects
   come back as arrays by contract, non-encodable values throw, and
   whole-number floats are preserved on write
   (`JSON_PRESERVE_ZERO_FRACTION`). Unlike `runtime/index.sqlite` the store
-  file is canonical, not rebuildable — back up `storage/` — and shared-host
+  file is canonical, not rebuildable (back up `storage/`), and shared-host
   hardening matches the sessions feature: the file is kept owner-only
   (0600, re-asserted on each process's first write, so a pre-created or
-  crash-orphaned file self-heals — and a write fails rather than proceed
+  crash-orphaned file self-heals, and a write fails rather than proceed
   when the file cannot be tightened, e.g. a writable file another local
   user planted) and a created storage directory 0700, since store values
   are site data (possibly personal), and Garner refuses to open the store
-  through a symlink — another local user must not be able to pre-create
+  through a symlink: another local user must not be able to pre-create
   `store.sqlite` as a link and redirect writes to a path they chose. Reads treat a file whose schema doesn't exist yet (the
   brief window a concurrent first write opens, or an empty pre-created
   file) as "nothing stored" rather than erroring on the missing table.
@@ -660,13 +668,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`Request::query()` renamed to `queryString()`, `Request::baseUrl()` to
-  `origin()`** — two naming traps removed while the API can still break
+  `origin()`**: two naming traps removed while the API can still break
   freely. `query()` returning the raw string while the new `queryParams()`
   returns the parsed array left the two most confusable names carrying the
   biggest semantic difference (and pointed the wrong way for anyone
   expecting Laravel's parsed `query()`); `queryString()` says exactly what
-  it holds. `baseUrl()` sounded like `basePath()`'s full-URL sibling —
-  suggesting `https://example.test/blog` for a subdirectory install — when
+  it holds. `baseUrl()` sounded like `basePath()`'s full-URL sibling,
+  suggesting `https://example.test/blog` for a subdirectory install, when
   it actually returned only `scheme://host`; `origin()` is the standard
   web-platform term for exactly that value and can no longer be misread as
   including the base path. Behavior of both methods is unchanged.
@@ -675,7 +683,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Sessions** — `$app->session()` gives controllers and actions per-visitor
+- **Sessions**: `$app->session()` gives controllers and actions per-visitor
   key/value state: `get()`, `set()`, `remove()`, `flash()`/`consumeFlash()`
   (a value readable on the next request only, answering the
   Post/Redirect/Get flash-message gap), `regenerate()` (rotate the session
@@ -688,16 +696,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unrecognized or tampered id is never adopted, preventing session
   fixation. Session ids come from a dedicated CSPRNG generator
   (`SecureRandomIdGenerator`, 128 bits via `random_bytes()`), deliberately
-  independent of `app.ids.generator` — that setting scaffolds content ids
+  independent of `app.ids.generator`: that setting scaffolds content ids
   and may be made predictable, but a session id is a bearer token.
   Persistence is pluggable via `app.session.store` (same shape as
   `app.ids.generator`); the built-in `FileSessionStore` keeps one file per
-  session under `storage/sessions` — no extra dependency. The directory is
+  session under `storage/sessions`, with no extra dependency. The directory is
   created owner-only (0700) and files are chmod'd 0600 before becoming
   visible: session files hold per-visitor state and their names are the
   bearer-token ids, so other local users on a shared host must not see
   them. Writes go to a unique temp file renamed into place, so a
-  concurrent read (or `session:gc`) always sees a complete file — never
+  concurrent read (or `session:gc`) always sees a complete file, never
   empty or half-written. Session files use
   PHP's `serialize()`/`unserialize()` rather than JSON: JSON carries known
   PHP round-trip hazards (whole-number float precision, objects silently
@@ -706,39 +714,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `allowed_classes: false` to avoid PHP object-injection risk from a
   corrupted or tampered file. Sweep expired
   sessions with the new `php bin/garner session:gc` command. This is a
-  generic primitive, not a "logged-in user" concept — see
+  generic primitive, not a "logged-in user" concept; see
   `docs/sessions-next-steps.md`.
 
-- **Template fragments for htmx failure re-renders** —
+- **Template fragments for htmx failure re-renders**:
   `ActionResult::failure()` accepts an optional `fragment` naming a Twig
   block in the page template. On an htmx POST (`HX-Request`), the failure
-  answers with just that block — rendered with the same rebuilt context as
-  the full re-render (read-side controller data plus `form`), same status —
+  answers with just that block, rendered with the same rebuilt context as
+  the full re-render (read-side controller data plus `form`) and the same status,
   so the form swaps in place instead of receiving a whole page. Without a
   fragment (or for plain browser POSTs) the full-page re-render is
   unchanged. This is the htmx "template fragments" pattern: the fragment
   lives inside the page template it belongs to
   (`renderPageFragment()` on the renderer), no separate partial file. Note
-  htmx does not swap 4xx responses out of the box — a site returning 422
+  htmx does not swap 4xx responses out of the box; a site returning 422
   failures to htmx forms opts in via the documented `htmx-config` meta tag
   (see README).
 
-- **Page actions (`+action.php`)** — a page's write-side POST handler, kept
+- **Page actions (`+action.php`)**: a page's write-side POST handler, kept
   separate from the read-side `+controller.php`. The file returns a callable
-  with the controller contract plus the request prepended —
-  `(Request, Page, Site, Application)` — and produces either an
+  with the controller contract plus the request prepended,
+  `(Request, Page, Site, Application)`, and produces either an
   `ActionResult` or a full `RenderedResponse` (JSON, fragments, custom
-  headers — e.g. answering `isHtmx()` requests), and `form` is reserved for
+  headers, e.g. answering `isHtmx()` requests), and `form` is reserved for
   the action layer: `null` outside a failure re-render, with controller data
   unable to override it. `ActionResult` has two
   constructors: `failure(array $data, int $status = 422)` re-renders the page
-  with the data available to the template as `form` — the re-render behaves
+  with the data available to the template as `form` (the re-render behaves
   exactly like the page's GET render plus `form`: read-side controllers see
   the request as a true GET (`Request::asGet()` via
   `Application::withRequest()`) with the submitted payload dropped (no form
   fields, files, body, or Content-Type), so controllers that branch on the
   method or build context from the request body contribute their normal
-  context instead of reacting to the already-handled POST — and
+  context instead of reacting to the already-handled POST), and
   `redirect(string $location, int $status = 303)` answers Post/Redirect/Get
   (`RenderedResponse::redirect()` keeps its method-preserving 308 default for
   canonical redirects) and is htmx-aware: an htmx POST (`HX-Request`) gets
@@ -749,34 +757,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   depend on lax `strict_variables`), `HEAD` routes like `GET`, and a verb the
   page cannot answer returns `405 Method Not Allowed` with an `Allow` header
   (`GET, HEAD`, plus `POST` when an action exists). Compatibility is kept:
-  before the 405, the page's controllers run — a controller that answers the
-  verb with a `RenderedResponse` (pre-action POST branching) still wins — and
+  before the 405, the page's controllers run (a controller that answers the
+  verb with a `RenderedResponse`, for pre-action POST branching, still wins), and
   route endpoints keep full method freedom. The origin-check CSRF default
   protects actions automatically. Prototyped end to end on a real notify-me
   email-capture form per `docs/form-actions-next-steps.md`.
 
-- **Origin-check CSRF protection, on by default** — a POST carrying a form
+- **Origin-check CSRF protection, on by default**: a POST carrying a form
   content type (`application/x-www-form-urlencoded`, `multipart/form-data`,
-  `text/plain` — the three a cross-site HTML form can send without a CORS
+  `text/plain`: the three a cross-site HTML form can send without a CORS
   preflight) is rejected with a plain 403 when the browser-declared origin
   does not match the request's own origin. `Sec-Fetch-Site` is consulted
-  first (`same-origin` / `none` pass, anything else rejects) — the browser
+  first (`same-origin` / `none` pass, anything else rejects): the browser
   computes it itself and it is scheme-independent, so it stays correct behind
   proxies that hide the original protocol. The `Origin` header (mismatched or
   `null` rejects) is the fallback, with one tolerance: an `https` origin
   matches an `http` base URL on the same host, covering TLS-terminating
-  proxies that don't forward `X-Forwarded-Proto`. Stateless — no sessions or
-  tokens — and enforced in the router, so pages, endpoints, and custom routes
+  proxies that don't forward `X-Forwarded-Proto`. Stateless (no sessions or
+  tokens) and enforced in the router, so pages, endpoints, and custom routes
   are covered alike. Requests with neither header (curl, webhook deliveries)
   pass: they carry no victim's browser credentials, and blocking them would
-  break non-browser form posts — a softer default than SvelteKit's strict
+  break non-browser form posts. It is a softer default than SvelteKit's strict
   origin equality. JSON APIs are unaffected. Disable with
   `app.csrf.check_origin => false`.
 
-- **Request helpers** — the `Request` facade grows the read surface the action
+- **Request helpers**: the `Request` facade grows the read surface the action
   layer needs: `header()` and `cookie()` (case-insensitive names, default
   fallback; a cookie a client sends in a non-scalar shape like `name[]=x`
-  reads as absent rather than throwing — malformed client input, not an
+  reads as absent rather than throwing, since it is malformed client input, not an
   application error), `body()` (raw), `form()` (parsed form fields), `json()` (decoded
   body; empty array for an empty body, `JsonException` on malformed input),
   `file()` returning a Garner-styled `UploadedFile` (client-supplied name and
@@ -784,15 +792,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   size are captured up front so they still describe the submission after the
   move), and `isHtmx()` for htmx's `HX-Request` marker. `Request::create()`
   accepts form parameters, cookies, files, and a raw body for tests. The
-  request is reachable in controllers today via `$app->request()` — prefer it
+  request is reachable in controllers today via `$app->request()`; prefer it
   over PHP superglobals.
 
-- **Response headers and cookies** — `RenderedResponse` gains `withHeader()` and
+- **Response headers and cookies**: `RenderedResponse` gains `withHeader()` and
   `withCookie()` (immutable copies, chainable), with `header()` and `cookies()`
   accessors. Cookie defaults are the safe baseline: session lifetime, whole-site
   path, HttpOnly, SameSite=Lax. The response is backed by an HttpFoundation
   response internally (never exposed), and emission goes through a single
-  `send()` path — the static `Garner\Core\Response` helper is gone. Existing
+  `send()` path, and the static `Garner\Core\Response` helper is gone. Existing
   constructors and accessors are unchanged, and headers stay verbatim:
   HttpFoundation's Cache-Control heuristics are disabled, so a response carries
   no Cache-Control unless one is set (setting ETag / Last-Modified / Expires
@@ -801,7 +809,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`Garner\Core\Request` is now instance-based** — a Garner-styled facade over
+- **`Garner\Core\Request` is now instance-based**: a Garner-styled facade over
   `symfony/http-foundation` (new dependency) instead of six static helpers over
   superglobals, per the decision in `docs/form-actions-next-steps.md`. The
   instance lives on the application (`Application::request()`, built from
@@ -819,7 +827,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Symlinked package installs load the right autoloader** — `boot/web.php`
+- **Symlinked package installs load the right autoloader**: `boot/web.php`
   now prefers `GARNER_PROJECT_ROOT` when locating `vendor/autoload.php`. PHP
   resolves `__DIR__` through symlinks, so with Garner installed as a symlinked
   Composer `path` repository the boot found Garner's own development `vendor/`
@@ -835,52 +843,52 @@ Initial implementation of the agent-first, flat-file CMS.
 
 ### Added
 
-- **Filesystem routing** — the directory tree under `routes/` defines the route
+- **Filesystem routing**: the directory tree under `routes/` defines the route
   tree (`routes/+page.json` → `/`, `routes/blog/post/+page.json` → `/blog/post`).
   Directories without an entry file are non-routable containers whose children
   still route.
-- **Canonical paths** — route paths have no trailing slash (root `/` excepted).
+- **Canonical paths**: route paths have no trailing slash (root `/` excepted).
   Slash variants of a routable path (`/about/`, `/about////`) answer with a
   permanent redirect (308, query string preserved) to the canonical form instead
   of serving duplicate content; non-routable paths 404 without redirecting.
-- **Route endpoints** — a directory with a `+controller.php` but no entry file is
+- **Route endpoints**: a directory with a `+controller.php` but no entry file is
   a routable endpoint: it dispatches its controller (the same
   `(page, site, app)` contract) but carries no metadata and is excluded from the
   page tree (`site.index`, `children`, `findById`). Ideal for `sitemap.txt`,
   feeds, and JSON APIs that should not appear as content pages.
-- **`+page.json` entry contract** — the only constrained file, with no required
+- **`+page.json` entry contract**: the only constrained file, with no required
   fields; optional `id`, `template`, `draft`, `sort`, and `created` are
   shape-validated when present (via `lemmon/validator`), and all other keys are
   kept as freeform metadata. `+page.yaml` / `+page.yml` are accepted alternatives.
-- **Derived SQLite route index** — a rebuildable cache at `runtime/index.sqlite`
+- **Derived SQLite route index**: a rebuildable cache at `runtime/index.sqlite`
   (the files stay canonical). Freshness mirrors Twig: rescans on change in
   development, trusts the built index in production; configurable via
   `app.index.mode`. Built atomically with a content fingerprint check, plus a
   `schema_version` marker so an index built under an older Garner version
   self-heals (rebuilds) on the next request in either mode, instead of failing
   once the code and the stored schema disagree. See `docs/index-freshness.md`.
-- **Identifier generation** — CUID2 by default, with `ulid`, `uuid_v4`,
+- **Identifier generation**: CUID2 by default, with `ulid`, `uuid_v4`,
   `uuid_v7`, a callable, or a custom generator class also supported. An explicit
   `id` wins, otherwise it is inherited from the directory name; global uniqueness
   is enforced at index-build time.
-- **Draft / published model** — a `draft` boolean is the single core publication
+- **Draft / published model**: a `draft` boolean is the single core publication
   state; drafts return 404 and are excluded from listings. Finer visibility is
   left to freeform fields filtered with the query API.
-- **Query API via Laravel Collections** — traversal returns a `PageCollection`
+- **Query API via Laravel Collections**: traversal returns a `PageCollection`
   (extending `illuminate/collections`) with the full collection API plus
   `published()` / `drafts()`. Listings exclude drafts by default and are ordered
   by `sort` then path; `children(drafts: true)` includes drafts.
-- **Traversal and references** — `site.home`, `site.children`, `site.index`,
+- **Traversal and references**: `site.home`, `site.children`, `site.index`,
   `page.children`, `page.index`, and `findById()` to resolve a stable id to its
   current page (surviving moves).
-- **URLs and paths** — one rule across the API: `url()` is an absolute URL,
+- **URLs and paths**: across the API, `url()` is an absolute URL and
   `path()` is a route path. `site.url()` returns the site base URL
   (`scheme://host`, no trailing slash), inferred from the request and overridable
   with the `app.url` config / `APP_URL` env; resolved once per request by
   `Application::siteUrl()`. `page.url()` returns the page's full URL (base URL +
-  route path) — ready for hrefs, sitemaps, `og:url`, and canonical links;
+  route path), ready for hrefs, sitemaps, `og:url`, and canonical links;
   `page.path()` is the bare route path (the page's routing identity).
-- **Files & media** — non-content files beside a page entry are page-owned assets,
+- **Files & media**: non-content files beside a page entry are page-owned assets,
   reached with `page.file('photo.jpg')` and `page.files()` (a `FileCollection` with
   an `images()` filter). Optional sidecars (`photo.jpg.json`) carry metadata and are
   never created automatically. `file.url()` publishes the file into the gitignored
@@ -888,37 +896,37 @@ Initial implementation of the agent-first, flat-file CMS.
   web server then serves it directly. See `docs/media-handling.md` for the design and
   the deferred questions (cache/proxy interaction, garbage collection, loose/site
   assets, private streaming, thumbnails).
-- **Rendering** — Twig templates resolved by the page's `template` field (falling
+- **Rendering**: Twig templates resolved by the page's `template` field (falling
   back to `default`), Markdown through `league/commonmark` exposed as a
   `markdown` filter, and a `dump()` extension. Co-located `+template.twig` (a
   page's own view, able to extend shared templates) and `+controller.php`
-  (returns context data to merge, or a `RenderedResponse` to bypass Twig — e.g.
+  (returns context data to merge, or a `RenderedResponse` to bypass Twig, e.g.
   JSON) override the template-based defaults.
-- **Error handling** — status-aware error rendering with optional `error.twig` /
+- **Error handling**: status-aware error rendering with optional `error.twig` /
   `404.twig` templates and a built-in generic fallback; verbose debug pages in
   development.
-- **Project layout** — `routes/` (the page tree), `app/` (developer templates,
+- **Project layout**: `routes/` (the page tree), `app/` (developer templates,
   controllers, `routes.php` custom routes, favicon), `config/`, `public/` (web
   root), `runtime/` (disposable cache), and `storage/` (persistent state).
-- **CLI** (`bin/garner`, built on `symfony/console`) — `reindex` (rebuild the
+- **CLI** (`bin/garner`, built on `symfony/console`): `reindex` (rebuild the
   index), `cache:clear` (delete the compiled Twig template cache; a production
   deploy runs it together with `reindex` to refresh both derived caches),
   `validate` (read-only whole-tree integrity check; `--json`), and
   `page:create` (scaffold a page directory and `+page.json`; `--title`,
   `--template`, `--draft`, `--dry-run`, `--json`).
-- **Site-wide extension hooks** — `app/controllers/site.php` provides shared
+- **Site-wide extension hooks**: `app/controllers/site.php` provides shared
   template context for every rendered page (same `(page, site, app)` contract;
   must return an array; page-controller keys win on conflict), and `app/twig.php`
   extends the Twig environment (returns a callable
   `(Environment, Application): void` registering functions, filters, or globals)
-  for render-time computation templates own — e.g. values derived from
+  for render-time computation templates own, e.g. values derived from
   block-overridable titles.
-- **Dotenv** — an optional `.env` in the project root populates `$_ENV` before
+- **Dotenv**: an optional `.env` in the project root populates `$_ENV` before
   config loads (via `symfony/dotenv`, wired into the shared boot factory so web
   and CLI behave identically). The Symfony cascade applies (`.env`, `.env.local`,
   `.env.{APP_ENV}`, `.env.{APP_ENV}.local`) and real environment variables always
   win over file values. Convention: gitignore `.env`, commit a `.env.example`.
-- **Tooling** — a single `composer check` gate running Mago (format + lint),
+- **Tooling**: a single `composer check` gate running Mago (format + lint),
   PHPStan (level 7), and PHPUnit.
 
 [Unreleased]: https://github.com/lemmon/garner-cms-php/compare/v0.12.0...HEAD

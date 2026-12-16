@@ -13,6 +13,19 @@ Project notes, design thinking, and brainstorming are kept in `docs/`. These are
 working documents: ideas are provisional and may be revised, replaced, or dropped as
 Garner develops.
 
+## Writing
+
+Go easy on dashes. Em-dashes (—) are an easy LLM tell when overused. Prefer commas,
+periods, colons, or parentheses, and save an em-dash for the rare spot where nothing
+else reads right.
+
+## Changelog
+
+End each `CHANGELOG.md` entry that resolves a GitHub issue or pull request with a
+link to it on its own line, e.g.
+`([#42](https://github.com/lemmon/garner-cms-php/issues/42))`. This applies to the
+changelog only, not to GitHub release notes.
+
 ## Composer constraints
 
 Dependencies are constrained to major versions only (`^8`). One deliberate

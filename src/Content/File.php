@@ -47,6 +47,13 @@ final class File
      */
     private ?array $meta = null;
 
+    /**
+     * Probed image dimensions: null until read, false when the file has none.
+     *
+     * @var array{int, int}|false|null
+     */
+    private array|false|null $dimensions = null;
+
     public function __construct(
         private readonly string $path,
         private readonly ?MediaPublisher $publisher = null,
@@ -102,6 +109,39 @@ final class File
     public function isImage(): bool
     {
         return str_starts_with($this->mimeType(), 'image/');
+    }
+
+    /**
+     * The image's width in pixels as a browser displays it (EXIF rotation
+     * applied), read from the file itself, or null for anything that is not a
+     * raster image (SVG included). Use it for `<img width height>` instead of a
+     * number typed into the sidecar, which goes stale when the image is replaced.
+     */
+    public function width(): ?int
+    {
+        return $this->dimensions()[0] ?? null;
+    }
+
+    /**
+     * The image's height in pixels; see width().
+     */
+    public function height(): ?int
+    {
+        return $this->dimensions()[1] ?? null;
+    }
+
+    /**
+     * @return array{int, int}|null
+     */
+    private function dimensions(): ?array
+    {
+        if ($this->dimensions === null) {
+            $this->dimensions = $this->isImage()
+                ? ImageInfo::dimensions($this->path) ?? false
+                : false;
+        }
+
+        return $this->dimensions === false ? null : $this->dimensions;
     }
 
     /**
@@ -179,6 +219,17 @@ final class File
     public function get(string $key, mixed $default = null): mixed
     {
         return $this->meta()[$key] ?? $default;
+    }
+
+    /**
+     * The sidecar's `alt` text, or null when none is set. An empty string is
+     * kept as is: it marks a decorative image.
+     */
+    public function alt(): ?string
+    {
+        $alt = $this->get('alt');
+
+        return is_scalar($alt) ? (string) $alt : null;
     }
 
     /**

@@ -101,6 +101,50 @@ final class MediaTest extends TestCase
         self::assertSame('fallback', $file->get('alt', 'fallback'));
     }
 
+    public function testImageDimensionsComeFromTheFileNotTheSidecar(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $this->writeFile('routes/about/hero.png', ImageBytes::png(3200, 1800));
+        // A stale sidecar from before the image was replaced.
+        $this->writeFile('routes/about/hero.png.json', '{"width":1600,"height":900}');
+        $this->writeFile('routes/about/portrait.jpg', ImageBytes::jpeg(640, 480, orientation: 6));
+        $this->writeFile('routes/about/brochure.pdf', '%PDF-1.4');
+
+        $about = $this->app()->pages()->find('/about');
+        self::assertNotNull($about);
+
+        $hero = $about->file('hero.png');
+        self::assertNotNull($hero);
+        self::assertSame(3200, $hero->width());
+        self::assertSame(1800, $hero->height());
+
+        $portrait = $about->file('portrait.jpg');
+        self::assertNotNull($portrait);
+        self::assertSame([480, 640], [$portrait->width(), $portrait->height()]);
+
+        $brochure = $about->file('brochure.pdf');
+        self::assertNotNull($brochure);
+        self::assertNull($brochure->width());
+        self::assertNull($brochure->height());
+    }
+
+    public function testAltReadsTheSidecarAndKeepsAnEmptyValue(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $this->writeFile('routes/about/team.jpg', 'JPEGDATA');
+        $this->writeFile('routes/about/team.jpg.json', '{"alt":"The team"}');
+        $this->writeFile('routes/about/divider.png', 'PNGDATA');
+        $this->writeFile('routes/about/divider.png.json', '{"alt":""}');
+        $this->writeFile('routes/about/photo.jpg', 'JPEGDATA');
+
+        $about = $this->app()->pages()->find('/about');
+        self::assertNotNull($about);
+
+        self::assertSame('The team', $about->file('team.jpg')?->alt());
+        self::assertSame('', $about->file('divider.png')?->alt());
+        self::assertNull($about->file('photo.jpg')?->alt());
+    }
+
     public function testUrlPublishesFileIntoPublicMedia(): void
     {
         $this->writeEntry('about', ['title' => 'About']);

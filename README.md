@@ -236,7 +236,9 @@ by that page. Reach them from the page:
 
 ```twig
 {% set photo = page.file('team.jpg') %}
-{% if photo %}<img src="{{ photo.url }}" alt="{{ photo.get('alt') }}">{% endif %}
+{% if photo %}
+  <img src="{{ photo.url }}" alt="{{ photo.alt }}" width="{{ photo.width }}" height="{{ photo.height }}">
+{% endif %}
 
 {% for image in page.files.images %}
   <img src="{{ image.url }}">
@@ -248,6 +250,11 @@ by that page. Reach them from the page:
 serves it directly. Publishing makes a file publicly downloadable — keep private files
 out of `url()` and stream them through a controller instead.
 
+`file.width` and `file.height` are read from the image itself, so they stay right
+when the file is replaced; don't type them into the sidecar. They follow EXIF
+rotation the way browsers do, read an SVG's `width`/`height` or `viewBox`, and are
+null for anything that isn't an image.
+
 Metadata is optional and lives in a sibling sidecar, never created automatically:
 
 ```text
@@ -255,8 +262,8 @@ routes/about/team.jpg          a file asset
 routes/about/team.jpg.json     { "alt": "The team", "credit": "Jane" }
 ```
 
-The sidecar attaches to the file (`page.file('team.jpg').meta`) and is not loaded as a
-content value. See [`docs/media-handling.md`](docs/media-handling.md) for the full
+The sidecar attaches to the file (`page.file('team.jpg').meta`, or `.alt` for its
+`alt`) and is not loaded as a content value. See [`docs/media-handling.md`](docs/media-handling.md) for the full
 design and open questions.
 
 ### Static files in `public/`

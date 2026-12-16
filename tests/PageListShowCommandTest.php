@@ -541,6 +541,9 @@ final class PageListShowCommandTest extends TestCase
         self::assertCount(1, $decoded['files']);
         self::assertSame('team.jpg', $decoded['files'][0]['name']);
         self::assertSame('image/jpeg', $decoded['files'][0]['mimeType']);
+        // Not a readable image, so no dimensions rather than a guess.
+        self::assertNull($decoded['files'][0]['width']);
+        self::assertNull($decoded['files'][0]['height']);
         self::assertSame(['alt' => 'Team'], $decoded['files'][0]['meta']);
     }
 

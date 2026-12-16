@@ -315,9 +315,13 @@ Use page file accessors in Twig:
 ```twig
 {% set photo = page.file('team.jpg') %}
 {% if photo %}
-  <img src="{{ photo.url }}" alt="{{ photo.get('alt') }}">
+  <img src="{{ photo.url }}" alt="{{ photo.alt }}" width="{{ photo.width }}" height="{{ photo.height }}">
 {% endif %}
 ```
+
+`width` and `height` are read from the image file (EXIF rotation applied, SVG
+from its `width`/`height` or `viewBox`) and are null for non-images. Don't put
+them in the sidecar: a typed number goes stale when the image is replaced.
 
 Sidecar metadata is optional and lives in a sibling file such as
 `team.jpg.json`, `team.jpg.yaml`, or `team.jpg.yml`.

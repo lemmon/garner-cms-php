@@ -324,10 +324,13 @@ final class PageShowCommand extends Command
 
             foreach ($files as $file) {
                 $output->writeln(sprintf(
-                    '  %s (%d bytes, %s)',
+                    '  %s (%d bytes, %s%s)',
                     OutputFormatter::escape($file['name']),
                     $file['size'],
                     $file['mimeType'],
+                    $file['width'] !== null
+                        ? sprintf(', %dx%d', $file['width'], $file['height'])
+                        : '',
                 ));
                 $this->writeMetaLines($output, '    ', (array) $file['meta']);
             }
@@ -466,7 +469,7 @@ final class PageShowCommand extends Command
     }
 
     /**
-     * @return list<array{name: string, size: int, mimeType: string, meta: object}>
+     * @return list<array{name: string, size: int, mimeType: string, width: ?int, height: ?int, meta: object}>
      */
     private function files(Page $page): array
     {
@@ -477,6 +480,8 @@ final class PageShowCommand extends Command
                 'name' => $file->filename(),
                 'size' => $file->size(),
                 'mimeType' => $file->mimeType(),
+                'width' => $file->width(),
+                'height' => $file->height(),
                 // (object): see the same cast on the page's own 'meta' above
                 // — a file with no sidecar (or an empty one) must not
                 // serialize differently from one with populated metadata.

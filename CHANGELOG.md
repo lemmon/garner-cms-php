@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`file.width()` and `file.height()`** read an image's size from the file
+  itself, for `<img width height>`, instead of numbers typed into the sidecar
+  that go stale when the image is replaced. They follow EXIF rotation the way
+  browsers do (without needing ext-exif), read an SVG's `width`/`height` or
+  `viewBox`, and return null for anything that isn't an image. `page:show`
+  lists them for each file.
+  ([#36](https://github.com/lemmon/garner-cms-php/issues/36))
+- **`file.alt()`** returns the sidecar's `alt`, or null when none is set. An
+  empty `alt` stays an empty string, marking a decorative image.
+  ([#36](https://github.com/lemmon/garner-cms-php/issues/36))
+
 ## [0.12.0] - 2026-12-16
 
 ### Added

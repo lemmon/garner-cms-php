@@ -118,7 +118,10 @@ belongs in `routes/` (or the O3 loose container), not in `public/`.
 
 - `Garner\Content\File` — a file-asset value object: `filename()`, `name()`,
   `extension()`, `path()`, `exists()`, `size()`, `modified()`, `mimeType()`,
-  `isImage()`, `hash()`, `meta()`, `get()`, and `url()` (publishes on first call).
+  `isImage()`, `width()`, `height()`, `hash()`, `meta()`, `get()`, `alt()`, and
+  `url()` (publishes on first call). Dimensions are read from the file's own
+  headers by `ImageInfo` (EXIF orientation applied, SVG from its root element),
+  never from the sidecar.
 - `Garner\Content\FileCollection` — a Laravel collection of files keyed by filename,
   with an `images()` filter.
 - `Page::file(string $name): ?File` and `Page::files(): FileCollection` — owner-scoped
@@ -151,8 +154,9 @@ Each is tracked in its own GitHub issue, which holds the options:
   [#34](https://github.com/lemmon/garner-cms-php/issues/34)
 - **O5 — Thumbnails / transforms**, which need O1's endpoint.
   [#35](https://github.com/lemmon/garner-cms-php/issues/35)
-- **O6 — Conveniences**: computed image dimensions, `file.alt()`, `.txt` as an
-  asset. [#36](https://github.com/lemmon/garner-cms-php/issues/36)
+- **O6 — Conveniences**: computed image dimensions and `file.alt()` shipped;
+  `.txt` as an asset remains open.
+  [#36](https://github.com/lemmon/garner-cms-php/issues/36)
 - **O7 — Defence in depth for the media root**, server- and client-side.
   [#37](https://github.com/lemmon/garner-cms-php/issues/37)
 - **O8 — Case-mismatched sidecar basenames** on case-insensitive filesystems.

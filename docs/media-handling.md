@@ -152,7 +152,8 @@ Each is tracked in its own GitHub issue, which holds the options:
   [#33](https://github.com/lemmon/garner-cms-php/issues/33)
 - **O4 — Private / streamed files** (`RenderedResponse::file()`).
   [#34](https://github.com/lemmon/garner-cms-php/issues/34)
-- **O5 — Thumbnails / transforms**, which need O1's endpoint.
+- **O5 — Thumbnails / transforms.** A render-time design that doesn't need
+  O1's endpoint is proposed in [`image-transforms.md`](image-transforms.md).
   [#35](https://github.com/lemmon/garner-cms-php/issues/35)
 - **O6 — Conveniences**: computed image dimensions and `file.alt()` shipped;
   `.txt` as an asset remains open.

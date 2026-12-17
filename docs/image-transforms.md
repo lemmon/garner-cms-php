@@ -1,7 +1,8 @@
 # Image transforms
 
-> Status: **proposal, direction agreed** (2026-12-16). Nothing here is
-> implemented yet. It picks up open question O5 from
+> Status: **in progress.** Step 1 (the recipe: sizes, crops, formats, keys) is
+> implemented as `Garner\Content\ImageTransform`; no pixels are processed yet,
+> so there is no `url()` on a transform. It picks up open question O5 from
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
@@ -89,7 +90,7 @@ changes the file it started from:
 - `format(name)`: `jpg`, `png`, `webp`, `avif`, `gif`. Defaults to the source
   format.
 - `quality(int)`: per call; otherwise a per-format default from config
-  (`media.quality.webp`, …).
+  (`app.media.quality.webp`, …). PNG and GIF are lossless and ignore it.
 - `width()` / `height()`: computed from the source dimensions (#36's
   `ImageInfo`) and the recipe, **without** generating the file, so a template
   can ask for dimensions cheaply.
@@ -154,7 +155,9 @@ height:
 Every crop centres on that point as far as the source edges allow. It's a few
 lines in the crop maths, so it ships with crops rather than after them.
 
-Name for the value object: `Garner\Content\ImageTransform`, or `Derivative`.
+The value object is `Garner\Content\ImageTransform`; `file.transform()` gives
+the empty recipe, and `File`'s `resize`, `crop`, `ratio`, `format` and
+`quality` start a chain from it.
 
 ## URLs and files
 
@@ -215,9 +218,11 @@ What GD means in practice:
 
 ## What doesn't get transformed
 
-- **SVG** is already resolution-independent. `resize()` on an SVG returns the
-  original URL with scaled `width()` / `height()`, so templates don't need to
-  branch on the format.
+- **SVG** is already resolution-independent. A transform of an SVG keeps the
+  original file and only scales the reported `width()` / `height()`, upscaling
+  included. `crop()` fits the whole drawing in the box rather than cropping it,
+  and `ratio()`, `format()` and `quality()` change nothing, so templates don't
+  need to branch on the format.
 - **Animated GIF** (and animated WebP): GD keeps only the first frame. Pass
   them through untouched rather than silently freezing them.
 - **Images in `public/`** stay outside the pipeline (decision 6). An image that

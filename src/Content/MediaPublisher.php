@@ -25,10 +25,31 @@ final class MediaPublisher
 {
     use MutesWarnings;
 
+    /**
+     * Encoder quality per lossy format when a template doesn't set one; see
+     * `app.media.quality`.
+     *
+     * @var array{jpg: int, webp: int, avif: int}
+     */
+    public const DEFAULT_QUALITY = ['jpg' => 82, 'webp' => 80, 'avif' => 60];
+
+    /**
+     * @param array<string, int> $quality Per-format defaults over DEFAULT_QUALITY.
+     */
     public function __construct(
         private readonly string $publicPath,
         private readonly string $urlPrefix = '/media',
+        private readonly array $quality = [],
     ) {}
+
+    /**
+     * The default encoder quality for a lossy format, or null for a format
+     * without one.
+     */
+    public function defaultQuality(string $format): ?int
+    {
+        return $this->quality[$format] ?? self::DEFAULT_QUALITY[$format] ?? null;
+    }
 
     /**
      * Publish a file (idempotently) and return its public URL.

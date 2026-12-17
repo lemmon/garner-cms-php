@@ -54,6 +54,8 @@ final class File
      */
     private array|false|null $dimensions = null;
 
+    private ?string $hash = null;
+
     public function __construct(
         private readonly string $path,
         private readonly ?MediaPublisher $publisher = null,
@@ -146,16 +148,71 @@ final class File
 
     /**
      * A short content hash used to build the immutable, cache-bustable public URL.
+     * Read once per instance: a srcset names the same source many times. A File
+     * lives for one render, so a source replaced on disk mid-render keeps the hash
+     * it was first read with; the next render reads the new bytes.
      */
     public function hash(): string
     {
+        if ($this->hash !== null) {
+            return $this->hash;
+        }
+
         $hash = hash_file('xxh128', $this->path);
 
         if ($hash === false) {
             throw new RuntimeException(sprintf('Unable to hash file "%s"', $this->path));
         }
 
-        return $hash;
+        return $this->hash = $hash;
+    }
+
+    /**
+     * A resized copy of this image; see ImageTransform::resize().
+     */
+    public function resize(int $width, ?int $height = null): ImageTransform
+    {
+        return $this->transform()->resize($width, $height);
+    }
+
+    /**
+     * A copy cropped to fill a box; see ImageTransform::crop().
+     */
+    public function crop(int $width, int $height): ImageTransform
+    {
+        return $this->transform()->crop($width, $height);
+    }
+
+    /**
+     * A copy cropped to an aspect ratio; see ImageTransform::ratio().
+     */
+    public function ratio(int $width, int $height): ImageTransform
+    {
+        return $this->transform()->ratio($width, $height);
+    }
+
+    /**
+     * A copy in another format; see ImageTransform::format().
+     */
+    public function format(string $format): ImageTransform
+    {
+        return $this->transform()->format($format);
+    }
+
+    /**
+     * A copy at another encoder quality; see ImageTransform::quality().
+     */
+    public function quality(int $quality): ImageTransform
+    {
+        return $this->transform()->quality($quality);
+    }
+
+    /**
+     * The empty recipe for this image, the start of every transform chain.
+     */
+    public function transform(): ImageTransform
+    {
+        return ImageTransform::of($this, $this->publisher);
     }
 
     /**

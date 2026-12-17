@@ -145,6 +145,55 @@ final class MediaTest extends TestCase
         self::assertNull($about->file('photo.jpg')?->alt());
     }
 
+    public function testConfiguredQualityReachesTransforms(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $this->writeFile('routes/about/hero.png', ImageBytes::png(320, 180));
+        $this->writeTemplates();
+
+        $app = new Application($this->root, $this->root, [
+            'app' => ['media' => ['quality' => ['webp' => 70]]],
+        ]);
+
+        self::assertSame(
+            70,
+            $app->pages()->find('/about')?->file('hero.png')?->format('webp')->outputQuality(),
+        );
+    }
+
+    public function testTheJpegAliasConfiguresJpgQuality(): void
+    {
+        $app = new Application($this->root, $this->root, [
+            'app' => ['media' => ['quality' => ['jpeg' => 95]]],
+        ]);
+
+        self::assertSame(95, $app->mediaPublisher()->defaultQuality('jpg'));
+    }
+
+    public function testAConfiguredQualityForAnUnknownFormatIsRejected(): void
+    {
+        $app = new Application($this->root, $this->root, [
+            'app' => ['media' => ['quality' => ['wepb' => 80]]],
+        ]);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('app.media.quality.wepb');
+
+        $app->mediaPublisher();
+    }
+
+    public function testAnOutOfRangeConfiguredQualityIsRejected(): void
+    {
+        $app = new Application($this->root, $this->root, [
+            'app' => ['media' => ['quality' => ['webp' => 130]]],
+        ]);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage('app.media.quality.webp');
+
+        $app->mediaPublisher();
+    }
+
     public function testUrlPublishesFileIntoPublicMedia(): void
     {
         $this->writeEntry('about', ['title' => 'About']);

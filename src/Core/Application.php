@@ -28,6 +28,7 @@ use Garner\Support\SecureRandomIdGenerator;
 use Garner\Support\Url;
 use RuntimeException;
 use Twig\Environment;
+use UnexpectedValueException;
 
 final class Application
 {
@@ -404,9 +405,49 @@ final class Application
 
     public function mediaPublisher(): MediaPublisher
     {
-        return $this->mediaPublisher ??= new MediaPublisher(publicPath: $this->projectPath(
-            'public',
-        ));
+        return $this->mediaPublisher ??= new MediaPublisher(
+            publicPath: $this->projectPath('public'),
+            quality: $this->mediaQuality(),
+        );
+    }
+
+    /**
+     * Default encoder quality per format from `app.media.quality`, each checked
+     * so a typo fails loudly: the key must name a lossy format (`jpeg` counts as
+     * `jpg`) and the value must be 1–100.
+     *
+     * @return array<string, int>
+     */
+    private function mediaQuality(): array
+    {
+        $quality = [];
+
+        foreach (array_keys($this->config()->array('app.media.quality', [])) as $name) {
+            $key = 'app.media.quality.' . $name;
+            $format = strtolower((string) $name) === 'jpeg' ? 'jpg' : strtolower((string) $name);
+
+            if (!array_key_exists($format, MediaPublisher::DEFAULT_QUALITY)) {
+                throw new UnexpectedValueException(sprintf(
+                    'Config "%s" names no lossy format; use one of: %s',
+                    $key,
+                    implode(', ', array_keys(MediaPublisher::DEFAULT_QUALITY)),
+                ));
+            }
+
+            $value = $this->config()->int($key);
+
+            if ($value < 1 || $value > 100) {
+                throw new UnexpectedValueException(sprintf(
+                    'Config "%s" must be 1–100, got %d',
+                    $key,
+                    $value,
+                ));
+            }
+
+            $quality[$format] = $value;
+        }
+
+        return $quality;
     }
 
     /**

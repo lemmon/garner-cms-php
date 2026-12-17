@@ -86,6 +86,16 @@ return [
         //   'footnote' => ['backref_symbol' => '↑'],
         'extensions' => [],
     ],
+    'media' => [
+        // Encoder quality (1–100) for resized and converted images when a
+        // template doesn't call quality(). PNG and GIF are lossless and have
+        // none. Changing a value gives the affected images new URLs.
+        'quality' => [
+            'jpg' => 82,
+            'webp' => 80,
+            'avif' => 60,
+        ],
+    ],
     'ids' => [
         // Generator for scaffolded ids. Use an IdGeneratorType case for a built-in,
         // or an IdGenerator instance / callable / class-string for a custom one.

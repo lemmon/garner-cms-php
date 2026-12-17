@@ -1,0 +1,458 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Garner\Content;
+
+use InvalidArgumentException;
+
+/**
+ * A recipe for a derivative of a page-owned image: a resize, a crop, a new
+ * format. Every method returns a new recipe, so a chain never changes the file
+ * or the recipe it started from.
+ *
+ * However a template chains the steps, the recipe always comes down to one
+ * rectangle of the source image (in displayed pixels, EXIF orientation
+ * applied), one output size, a format, and a quality. The derivative is
+ * resampled once from the original, never from an earlier derivative, so
+ * `crop(1600, 900).resize(800)` and `crop(800, 450)` name the same file.
+ *
+ * Images are never upscaled and never distorted: a request larger than the
+ * source gets the requested shape at the largest size the source allows.
+ *
+ * SVG is already resolution-independent, so it passes through: `resize()` and
+ * `crop()` only scale the reported width and height (the drawing is never
+ * cropped), and `ratio()`, `format()` and `quality()` change nothing.
+ */
+final class ImageTransform
+{
+    /**
+     * Bump when the pipeline's output changes for the same recipe (better
+     * resampling, an orientation fix), so derivatives get new URLs instead of
+     * old bytes lingering under immutable cache headers.
+     */
+    public const PIPELINE_VERSION = 1;
+
+    /**
+     * Output formats and their MIME types. `jpeg` is accepted as `jpg`.
+     *
+     * @var array<string, string>
+     */
+    public const FORMATS = [
+        'jpg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'avif' => 'image/avif',
+        'gif' => 'image/gif',
+    ];
+
+    /**
+     * Formats with a lossy quality setting; PNG and GIF ignore quality.
+     */
+    private const LOSSY = ['jpg', 'webp', 'avif'];
+
+    /**
+     * The region of the source to keep, held exact (fractional) so equivalent
+     * chains agree to the pixel; region() rounds it for sampling.
+     */
+    private float $x = 0.0;
+    private float $y = 0.0;
+    private float $regionWidth;
+    private float $regionHeight;
+
+    /**
+     * Output pixels per source pixel, held exact for the same reason.
+     */
+    private float $scale = 1.0;
+
+    private ?string $format = null;
+    private ?int $quality = null;
+
+    private function __construct(
+        private readonly File $source,
+        private readonly int $sourceWidth,
+        private readonly int $sourceHeight,
+        private readonly bool $passthrough,
+        private readonly ?MediaPublisher $publisher,
+    ) {
+        $this->regionWidth = $sourceWidth;
+        $this->regionHeight = $sourceHeight;
+    }
+
+    /**
+     * The empty recipe for a file: the whole image at its own size and format.
+     * Start from `$file->transform()` instead, which passes the file's
+     * publisher, so configured qualities apply and equal recipes get equal keys.
+     *
+     * @internal
+     *
+     * @throws InvalidArgumentException when the file is not an image Garner can transform
+     */
+    public static function of(File $file, ?MediaPublisher $publisher = null): self
+    {
+        $extension = self::normalizeFormat($file->extension());
+        $passthrough = $extension === 'svg';
+
+        if (!$passthrough && !array_key_exists($extension, self::FORMATS)) {
+            throw new InvalidArgumentException(sprintf(
+                'Cannot transform "%s": only JPEG, PNG, WebP, AVIF, GIF and SVG images can be resized',
+                $file->filename(),
+            ));
+        }
+
+        $width = $file->width();
+        $height = $file->height();
+
+        if ($width === null || $height === null) {
+            throw new InvalidArgumentException(sprintf(
+                'Cannot transform "%s": its dimensions cannot be read',
+                $file->filename(),
+            ));
+        }
+
+        return new self($file, $width, $height, $passthrough, $publisher);
+    }
+
+    /**
+     * Fit inside a box, keeping the aspect ratio. With one argument, only the
+     * width is bounded. Never larger than the (cropped) source.
+     */
+    public function resize(int $width, ?int $height = null): self
+    {
+        self::assertPositive($width, $height ?? 1);
+
+        $scale = min(
+            $width / $this->regionWidth,
+            $height === null ? INF : $height / $this->regionHeight,
+        );
+
+        $copy = clone $this;
+        $copy->scale = $this->passthrough ? $scale : min($scale, 1.0);
+
+        return $copy;
+    }
+
+    /**
+     * Cover a box exactly, cropping what overflows: the largest region of the
+     * box's shape, around the sidecar's focal point (or centred), scaled to the
+     * box. A box larger than that region gets the region at its own size.
+     */
+    public function crop(int $width, int $height): self
+    {
+        self::assertPositive($width, $height);
+
+        if ($this->passthrough) {
+            return $this->resize($width, $height);
+        }
+
+        $copy = $this->cropTo($width, $height);
+        $copy->scale = min($width / $copy->regionWidth, 1.0);
+
+        return $copy;
+    }
+
+    /**
+     * Crop to an aspect ratio, keeping the current scale: the largest region of
+     * that shape, around the sidecar's focal point (or centred). The usual
+     * start for a `srcset` of a crop.
+     */
+    public function ratio(int $width, int $height): self
+    {
+        self::assertPositive($width, $height);
+
+        if ($this->passthrough) {
+            return $this;
+        }
+
+        return $this->cropTo($width, $height);
+    }
+
+    /**
+     * Re-encode as `jpg` (or `jpeg`), `png`, `webp`, `avif` or `gif`.
+     */
+    public function format(string $format): self
+    {
+        $normalized = self::normalizeFormat($format);
+
+        if (!array_key_exists($normalized, self::FORMATS)) {
+            throw new InvalidArgumentException(sprintf(
+                'Unknown image format "%s"; use one of: %s',
+                $format,
+                implode(', ', array_keys(self::FORMATS)),
+            ));
+        }
+
+        if ($this->passthrough) {
+            return $this;
+        }
+
+        $copy = clone $this;
+        $copy->format = $normalized;
+
+        return $copy;
+    }
+
+    /**
+     * Encoder quality, 1–100, for JPEG, WebP and AVIF. Otherwise each format's
+     * default from `app.media.quality` applies. PNG and GIF ignore it.
+     */
+    public function quality(int $quality): self
+    {
+        if ($quality < 1 || $quality > 100) {
+            throw new InvalidArgumentException(sprintf(
+                'Image quality must be 1–100, got %d',
+                $quality,
+            ));
+        }
+
+        if ($this->passthrough) {
+            return $this;
+        }
+
+        $copy = clone $this;
+        $copy->quality = $quality;
+
+        return $copy;
+    }
+
+    /**
+     * Width of the result in pixels, known without generating it.
+     */
+    public function width(): int
+    {
+        return max(1, (int) round($this->regionWidth * $this->scale));
+    }
+
+    /**
+     * Height of the result in pixels, known without generating it.
+     */
+    public function height(): int
+    {
+        return max(1, (int) round($this->regionHeight * $this->scale));
+    }
+
+    /**
+     * The file the recipe starts from.
+     */
+    public function file(): File
+    {
+        return $this->source;
+    }
+
+    public function alt(): ?string
+    {
+        return $this->source->alt();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function meta(): array
+    {
+        return $this->source->meta();
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->source->get($key, $default);
+    }
+
+    /**
+     * Whether the source is served as is (SVG) rather than re-encoded.
+     */
+    public function isPassthrough(): bool
+    {
+        return $this->passthrough;
+    }
+
+    /**
+     * The region of the source to keep, in displayed pixels (EXIF orientation
+     * applied).
+     *
+     * @return array{x: int, y: int, width: int, height: int}
+     */
+    public function region(): array
+    {
+        // Size first, then place it: rounding the origin and the size on their
+        // own can lose a pixel at an edge or start outside the image.
+        $width = max(1, min((int) round($this->regionWidth), $this->sourceWidth));
+        $height = max(1, min((int) round($this->regionHeight), $this->sourceHeight));
+
+        return [
+            'x' => max(0, min((int) round($this->x), $this->sourceWidth - $width)),
+            'y' => max(0, min((int) round($this->y), $this->sourceHeight - $height)),
+            'width' => $width,
+            'height' => $height,
+        ];
+    }
+
+    /**
+     * The output format: the one asked for, or the source's own.
+     */
+    public function outputFormat(): string
+    {
+        return $this->format ?? self::normalizeFormat($this->source->extension());
+    }
+
+    public function mimeType(): string
+    {
+        return self::FORMATS[$this->outputFormat()] ?? $this->source->mimeType();
+    }
+
+    /**
+     * The quality the encoder uses: the one asked for, or the format's default.
+     * Null for formats without a quality setting (PNG, GIF, SVG).
+     */
+    public function outputQuality(): ?int
+    {
+        if (!in_array($this->outputFormat(), self::LOSSY, true)) {
+            return null;
+        }
+
+        $format = $this->outputFormat();
+
+        return (
+            $this->quality
+            ?? $this->publisher?->defaultQuality($format)
+            ?? MediaPublisher::DEFAULT_QUALITY[$format]
+        );
+    }
+
+    /**
+     * Identifies the derivative: a hash of the source bytes, the normalized
+     * recipe, and the pipeline version. A file at `/media/<key>/…` was made from
+     * exactly what the key names. A passthrough (SVG) is the original file, so
+     * its key is the original's content hash.
+     */
+    public function key(): string
+    {
+        if ($this->passthrough) {
+            return $this->source->hash();
+        }
+
+        return hash('xxh128', json_encode([
+            self::PIPELINE_VERSION,
+            $this->source->hash(),
+            array_values($this->region()),
+            [$this->width(), $this->height()],
+            $this->outputFormat(),
+            $this->outputQuality(),
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * The derivative's filename: the source name with a readable suffix
+     * (`hero-800w.webp`, `hero-400x400c.jpg`) for people reading HTML and logs.
+     * The key alone identifies the file. A passthrough keeps the original's
+     * filename.
+     */
+    public function filename(): string
+    {
+        if ($this->passthrough) {
+            return $this->source->filename();
+        }
+
+        $region = $this->region();
+        $cropped = $region !== [
+            'x' => 0,
+            'y' => 0,
+            'width' => $this->sourceWidth,
+            'height' => $this->sourceHeight,
+        ];
+        $resized = $this->width() !== $this->sourceWidth || $this->height() !== $this->sourceHeight;
+
+        $suffix = match (true) {
+            $cropped => sprintf('-%dx%dc', $this->width(), $this->height()),
+            $resized => sprintf('-%dw', $this->width()),
+            default => '',
+        };
+
+        return $this->source->name() . $suffix . '.' . $this->outputFormat();
+    }
+
+    /**
+     * A copy cropped to the largest region of the given shape inside the current
+     * one, placed around the focal point and kept within the current region.
+     */
+    private function cropTo(int $width, int $height): self
+    {
+        $aspect = $width / $height;
+
+        // Wider than the target keeps the full height; otherwise the full width.
+        $wider = ($this->regionWidth / $this->regionHeight) > $aspect;
+        $newWidth = $wider ? $this->regionHeight * $aspect : $this->regionWidth;
+        $newHeight = $wider ? $this->regionHeight : $this->regionWidth / $aspect;
+
+        [$focusX, $focusY] = $this->focus();
+
+        $copy = clone $this;
+        $copy->x = self::clamp(
+            $focusX - ($newWidth / 2),
+            $this->x,
+            $this->x + $this->regionWidth - $newWidth,
+        );
+        $copy->y = self::clamp(
+            $focusY - ($newHeight / 2),
+            $this->y,
+            $this->y + $this->regionHeight - $newHeight,
+        );
+        $copy->regionWidth = $newWidth;
+        $copy->regionHeight = $newHeight;
+
+        return $copy;
+    }
+
+    /**
+     * The point to keep in frame, in source pixels: the sidecar's `focus`
+     * (`[x, y]` as fractions of the width and height), or the centre of the
+     * current region.
+     *
+     * @return array{float, float}
+     */
+    private function focus(): array
+    {
+        $focus = $this->source->get('focus');
+
+        if (
+            is_array($focus)
+            && array_is_list($focus)
+            && count($focus) === 2
+            && is_numeric($focus[0])
+            && is_numeric($focus[1])
+            && $focus[0] >= 0
+            && $focus[0] <= 1
+            && $focus[1] >= 0
+            && $focus[1] <= 1
+        ) {
+            return [
+                (float) $focus[0] * $this->sourceWidth,
+                (float) $focus[1] * $this->sourceHeight,
+            ];
+        }
+
+        return [$this->x + ($this->regionWidth / 2), $this->y + ($this->regionHeight / 2)];
+    }
+
+    private static function normalizeFormat(string $format): string
+    {
+        $format = strtolower($format);
+
+        return $format === 'jpeg' ? 'jpg' : $format;
+    }
+
+    private static function assertPositive(int $width, int $height): void
+    {
+        if ($width < 1 || $height < 1) {
+            throw new InvalidArgumentException(sprintf(
+                'Image dimensions must be positive, got %dx%d',
+                $width,
+                $height,
+            ));
+        }
+    }
+
+    private static function clamp(float $value, float $min, float $max): float
+    {
+        return max($min, min($value, $max));
+    }
+}

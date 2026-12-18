@@ -142,6 +142,190 @@ final class ImageInfo
     }
 
     /**
+     * Whether the image has more than one frame: an animated GIF, WebP, PNG
+     * (APNG) or AVIF sequence. GD keeps only the first frame, so animated images
+     * are served as they are rather than resized into a still. Headers and block
+     * lengths are read; a GIF's first frame is skipped over, not decoded.
+     */
+    public static function isAnimated(string $path): bool
+    {
+        $handle = new self()->muted(static fn(): mixed => fopen($path, 'rb'));
+
+        if (!is_resource($handle)) {
+            return false;
+        }
+
+        try {
+            $head = (string) fread($handle, 32);
+
+            return match (true) {
+                str_starts_with($head, 'GIF8') => self::gifFrames($handle) > 1,
+                // A VP8X header with the animation flag set.
+                str_starts_with($head, 'RIFF') && substr($head, 8, 8) === 'WEBPVP8X' => (
+                    ord($head[20] ?? "\0") & 0x02
+                ) !== 0,
+                str_starts_with($head, "\x89PNG\r\n\x1A\n") => self::isApng($handle),
+                substr($head, 4, 4) === 'ftyp' => self::isImageSequence($handle, $head),
+                default => false,
+            };
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Count a GIF's frames (image descriptors), stopping at two. The blocks are
+     * walked by their lengths: a frame needn't carry a graphic control
+     * extension, so searching for one misses frames.
+     *
+     * @param resource $handle
+     */
+    private static function gifFrames($handle): int
+    {
+        // The screen descriptor's flags, after the signature, width and height.
+        if (fseek($handle, 10) !== 0) {
+            return 0;
+        }
+
+        $screen = (string) fread($handle, 3);
+
+        if (strlen($screen) !== 3 || !self::skipColorTable($handle, ord($screen[0]))) {
+            return 0;
+        }
+
+        $frames = 0;
+
+        while (true) {
+            $block = fread($handle, 1);
+
+            // The trailer, or bytes that aren't a block.
+            if ($block !== "\x2C" && $block !== "\x21") {
+                break;
+            }
+
+            if ($block === "\x2C" && (++$frames > 1 || !self::skipImageDescriptor($handle))) {
+                break;
+            }
+
+            // The extension label, or the image's LZW code size; then the data.
+            fread($handle, 1);
+
+            if (!self::skipSubBlocks($handle)) {
+                break;
+            }
+        }
+
+        return $frames;
+    }
+
+    /**
+     * Skip a frame's position, size and flags, and its own colour table.
+     *
+     * @param resource $handle
+     */
+    private static function skipImageDescriptor($handle): bool
+    {
+        $descriptor = (string) fread($handle, 9);
+
+        return strlen($descriptor) === 9 && self::skipColorTable($handle, ord($descriptor[8]));
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private static function skipColorTable($handle, int $flags): bool
+    {
+        if (($flags & 0x80) === 0) {
+            return true;
+        }
+
+        return fseek($handle, 3 << (($flags & 0x07) + 1), SEEK_CUR) === 0;
+    }
+
+    /**
+     * Skip GIF data sub-blocks up to their zero-length terminator.
+     *
+     * @param resource $handle
+     */
+    private static function skipSubBlocks($handle): bool
+    {
+        while (true) {
+            $size = fread($handle, 1);
+
+            if ($size === false || $size === '') {
+                return false;
+            }
+
+            if ($size === "\0") {
+                return true;
+            }
+
+            if (fseek($handle, ord($size), SEEK_CUR) !== 0) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Whether a PNG has an animation control chunk, which APNG puts before the
+     * first image data. Chunks are walked by their lengths, so the name inside
+     * a text chunk doesn't count, and large metadata doesn't hide it.
+     *
+     * @param resource $handle
+     */
+    private static function isApng($handle): bool
+    {
+        if (fseek($handle, 8) !== 0) {
+            return false;
+        }
+
+        while (true) {
+            $chunk = (string) fread($handle, 8);
+            $length = self::unpackInt('N', $chunk, 0);
+
+            if (strlen($chunk) !== 8 || $length < 0) {
+                return false;
+            }
+
+            $type = substr($chunk, 4);
+
+            if ($type === 'acTL') {
+                return true;
+            }
+
+            if ($type === 'IDAT' || $type === 'IEND') {
+                return false;
+            }
+
+            // The data, then its CRC.
+            if (fseek($handle, $length + 4, SEEK_CUR) !== 0) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Whether an AVIF's file type box names the image sequence brand, as its
+     * major brand or among the compatible ones.
+     *
+     * @param resource $handle
+     */
+    private static function isImageSequence($handle, string $head): bool
+    {
+        $size = self::unpackInt('N', $head, 0);
+
+        if ($size < 16 || $size > 1024 || fseek($handle, 0) !== 0) {
+            return false;
+        }
+
+        $box = (string) fread($handle, $size);
+        // The major brand, a minor version, then the compatible brands.
+        $brands = [substr($box, 8, 4), ...str_split(substr($box, 16), 4)];
+
+        return in_array('avis', $brands, true);
+    }
+
+    /**
      * The EXIF orientation (1–8) of a JPEG, or 1 (as stored) when the file is not
      * a JPEG, carries no orientation, or its EXIF block is malformed. Values 5–8
      * mean the stored pixels are a quarter turn from how the image is shown.

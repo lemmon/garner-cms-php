@@ -1,8 +1,9 @@
 # Image transforms
 
-> Status: **in progress.** Step 1 (the recipe: sizes, crops, formats, keys) is
-> implemented as `Garner\Content\ImageTransform`; no pixels are processed yet,
-> so there is no `url()` on a transform. It picks up open question O5 from
+> Status: **in progress.** Steps 1 and 2 are implemented: the recipe
+> (`Garner\Content\ImageTransform`) and the GD engine that renders it
+> (`GdImageEngine`). Nothing calls the engine yet, so there is no `url()` on a
+> transform until step 3. It picks up open question O5 from
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
@@ -213,8 +214,22 @@ What GD means in practice:
   slightly. Converting to sRGB properly needs Imagick; v1 accepts the shift and
   documents it.
 - **Memory.** GD decodes the whole image: a 6000 × 4000 photo needs about 96 MB.
-  The pipeline should estimate that from the dimensions before decoding and fail
-  with a clear message instead of a fatal out-of-memory error.
+  The engine estimates that from the dimensions before decoding. When it's more
+  than `memory_limit` allows, it raises the limit for the request if the host
+  lets it (as WordPress does for image work), and otherwise fails with a clear
+  message instead of a fatal out-of-memory error. PHP's bundled GD counts pixel
+  memory against `memory_limit`; a system libgd (Homebrew, some distributions)
+  allocates outside it, where the raise is harmless.
+- **GIF output** keeps one fully transparent colour: GD drops alpha when it
+  reduces colours, so the engine maps every mostly transparent pixel to a
+  reserved palette entry itself.
+- **Known gaps, left until a real image needs them:** a truecolor PNG that
+  marks transparency with a single colour key (`tRNS`) instead of an alpha
+  channel comes out opaque, and a still GIF whose one frame is smaller than
+  its canvas loses the frame's offset. Editors rarely write either.
+- **Sharpening** is a light 3 × 3 unsharp kernel after a reduction to 75% or
+  less, only for opaque results (a JPEG source or JPEG output): GD convolves
+  colour but not alpha, which would darken the edges of transparent areas.
 
 ## What doesn't get transformed
 
@@ -223,8 +238,11 @@ What GD means in practice:
   included. `crop()` fits the whole drawing in the box rather than cropping it,
   and `ratio()`, `format()` and `quality()` change nothing, so templates don't
   need to branch on the format.
-- **Animated GIF** (and animated WebP): GD keeps only the first frame. Pass
-  them through untouched rather than silently freezing them.
+- **Animated images** (GIF, WebP, APNG, AVIF sequences): GD keeps only the
+  first frame, so they pass through untouched, like SVG, except that their
+  reported size is never scaled up. `ImageInfo::isAnimated()` walks the
+  file's blocks by their lengths (GIF frames, PNG chunks, the AVIF brand
+  list) without decoding anything.
 - **Images in `public/`** stay outside the pipeline (decision 6). An image that
   needs derivatives belongs in `routes/`, or in the site-level container from
   #33 once it exists.
@@ -309,8 +327,9 @@ writes the markup:
    `quality`, the focal point, a chain collapsing into one source rectangle and
    output size, computed `width()` / `height()`, and the URL scheme. No pixels
    yet.
-2. GD engine: decode, orient, resize, crop, encode; memory estimate; animated
-   and SVG passthrough.
+2. ~~GD engine: decode, orient, resize, crop, encode; memory estimate; animated
+   and SVG passthrough.~~ Done. All eight EXIF orientations checked against
+   Chrome.
 3. Wire `url()` through the publisher with atomic writes; `srcset()` and
    `sources()` helpers; Q1 fallback and the supported-formats check.
 4. Docs, `llms.txt`, and a recipe for responsive images.

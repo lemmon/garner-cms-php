@@ -20,9 +20,11 @@ use InvalidArgumentException;
  * Images are never upscaled and never distorted: a request larger than the
  * source gets the requested shape at the largest size the source allows.
  *
- * SVG is already resolution-independent, so it passes through: `resize()` and
- * `crop()` only scale the reported width and height (the drawing is never
- * cropped), and `ratio()`, `format()` and `quality()` change nothing.
+ * SVG and animated images pass through: the original file is served, and
+ * `resize()` and `crop()` only scale the reported width and height (nothing is
+ * cropped), while `ratio()`, `format()` and `quality()` change nothing. SVG is
+ * resolution-independent, so it may scale up; an animated image, which GD would
+ * flatten to its first frame, keeps the never-upscale rule.
  */
 final class ImageTransform
 {
@@ -73,6 +75,7 @@ final class ImageTransform
         private readonly int $sourceWidth,
         private readonly int $sourceHeight,
         private readonly bool $passthrough,
+        private readonly bool $vector,
         private readonly ?MediaPublisher $publisher,
     ) {
         $this->regionWidth = $sourceWidth;
@@ -90,10 +93,10 @@ final class ImageTransform
      */
     public static function of(File $file, ?MediaPublisher $publisher = null): self
     {
-        $extension = self::normalizeFormat($file->extension());
-        $passthrough = $extension === 'svg';
+        $extension = self::sourceFormat($file);
+        $vector = $extension === 'svg';
 
-        if (!$passthrough && !array_key_exists($extension, self::FORMATS)) {
+        if (!$vector && !array_key_exists($extension, self::FORMATS)) {
             throw new InvalidArgumentException(sprintf(
                 'Cannot transform "%s": only JPEG, PNG, WebP, AVIF, GIF and SVG images can be resized',
                 $file->filename(),
@@ -110,7 +113,14 @@ final class ImageTransform
             ));
         }
 
-        return new self($file, $width, $height, $passthrough, $publisher);
+        return new self(
+            $file,
+            $width,
+            $height,
+            $vector || $file->isAnimated(),
+            $vector,
+            $publisher,
+        );
     }
 
     /**
@@ -127,7 +137,7 @@ final class ImageTransform
         );
 
         $copy = clone $this;
-        $copy->scale = $this->passthrough ? $scale : min($scale, 1.0);
+        $copy->scale = $this->vector ? $scale : min($scale, 1.0);
 
         return $copy;
     }
@@ -217,6 +227,8 @@ final class ImageTransform
 
     /**
      * Width of the result in pixels, known without generating it.
+     *
+     * @return int<1, max>
      */
     public function width(): int
     {
@@ -225,6 +237,8 @@ final class ImageTransform
 
     /**
      * Height of the result in pixels, known without generating it.
+     *
+     * @return int<1, max>
      */
     public function height(): int
     {
@@ -258,7 +272,8 @@ final class ImageTransform
     }
 
     /**
-     * Whether the source is served as is (SVG) rather than re-encoded.
+     * Whether the source is served as is (SVG, animated images) rather than
+     * re-encoded.
      */
     public function isPassthrough(): bool
     {
@@ -291,7 +306,7 @@ final class ImageTransform
      */
     public function outputFormat(): string
     {
-        return $this->format ?? self::normalizeFormat($this->source->extension());
+        return $this->format ?? self::sourceFormat($this->source);
     }
 
     public function mimeType(): string
@@ -321,7 +336,7 @@ final class ImageTransform
     /**
      * Identifies the derivative: a hash of the source bytes, the normalized
      * recipe, and the pipeline version. A file at `/media/<key>/…` was made from
-     * exactly what the key names. A passthrough (SVG) is the original file, so
+     * exactly what the key names. A passthrough (SVG, animated) is the original file, so
      * its key is the original's content hash.
      */
     public function key(): string
@@ -431,6 +446,17 @@ final class ImageTransform
         }
 
         return [$this->x + ($this->regionWidth / 2), $this->y + ($this->regionHeight / 2)];
+    }
+
+    /**
+     * The source's format from its extension. An `.apng` is a PNG: animated, it
+     * passes through; a single frame is resized like any PNG.
+     */
+    private static function sourceFormat(File $file): string
+    {
+        $extension = $file->extension();
+
+        return $extension === 'apng' ? 'png' : self::normalizeFormat($extension);
     }
 
     private static function normalizeFormat(string $format): string

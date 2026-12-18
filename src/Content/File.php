@@ -21,6 +21,7 @@ final class File
      * @var array<string, string>
      */
     private const MIME_TYPES = [
+        'apng' => 'image/apng',
         'avif' => 'image/avif',
         'gif' => 'image/gif',
         'ico' => 'image/x-icon',
@@ -55,6 +56,8 @@ final class File
     private array|false|null $dimensions = null;
 
     private ?string $hash = null;
+
+    private ?bool $animated = null;
 
     public function __construct(
         private readonly string $path,
@@ -144,6 +147,15 @@ final class File
         }
 
         return $this->dimensions === false ? null : $this->dimensions;
+    }
+
+    /**
+     * Whether the image has more than one frame (an animated GIF, WebP, PNG or
+     * AVIF). Transforms serve animated images as they are.
+     */
+    public function isAnimated(): bool
+    {
+        return $this->animated ??= $this->isImage() && ImageInfo::isAnimated($this->path);
     }
 
     /**

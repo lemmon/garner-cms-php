@@ -28,6 +28,9 @@
         "phpstan/phpstan": "^2",
         "phpunit/phpunit": "^13"
     },
+    "suggest": {
+        "ext-gd": "Resize, crop and convert images: file.resize(), crop(), ratio(), format()"
+    },
     "autoload": {
         "psr-4": {
             "Garner\\": "src/"

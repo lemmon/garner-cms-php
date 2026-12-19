@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-19
+
 ### Added
 
 - **`file.width()` and `file.height()`** read an image's size from the file
@@ -982,7 +984,8 @@ Initial implementation of the agent-first, flat-file CMS.
 - **Tooling**: a single `composer check` gate running Mago (format + lint),
   PHPStan (level 7), and PHPUnit.
 
-[Unreleased]: https://github.com/lemmon/garner-cms-php/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/lemmon/garner-cms-php/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/lemmon/garner-cms-php/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/lemmon/garner-cms-php/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/lemmon/garner-cms-php/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/lemmon/garner-cms-php/compare/v0.11.0...v0.11.1

@@ -38,10 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A format the host can't write falls back** to WebP, then the source
   format, and is logged once. A derivative that can't be made (too little
-  memory, a corrupt file, no GD) is logged and the original is served, or
-  left out of a `srcset`; in debug mode it throws. One request spends at most
-  10 seconds resizing; later requests make the rest. `garner validate` lists
-  the formats this PHP can write.
+  memory, pixel data GD can't decode, no GD) is logged and the original is
+  served, or left out of a `srcset`; in debug mode it throws. An image whose
+  size can't be read throws when a recipe starts from it. A request starts no
+  new resizing after 10 seconds spent on it; later requests make the rest.
+  `garner validate` lists the formats this PHP can write.
   ([#35](https://github.com/lemmon/garner-cms-php/issues/35))
 
 ## [0.12.0] - 2026-12-16

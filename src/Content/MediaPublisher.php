@@ -42,10 +42,10 @@ final class MediaPublisher
     private const FALLBACK_FORMATS = ['webp'];
 
     /**
-     * Seconds of resizing one request may spend (at most half of
-     * max_execution_time). Past it, derivatives not made yet are left to a
-     * later request, so an image-heavy page's first view serves originals
-     * instead of timing out with a 500.
+     * Seconds of resizing after which a request starts no new derivative (at
+     * most half of max_execution_time). The rest are left to a later request,
+     * so an image-heavy page's first view serves originals instead of timing
+     * out with a 500. A threshold, not a ceiling: one render can run past it.
      */
     private const RENDER_BUDGET = 10.0;
 
@@ -167,7 +167,7 @@ final class MediaPublisher
     /**
      * Generate a derivative (idempotently) and return its public URL. SVG and
      * animated images publish the original. When the derivative can't be made
-     * (too little memory, a corrupt source, no GD), the failure is logged and
+     * (too little memory, undecodable pixel data, no GD), the failure is logged and
      * the original's URL is returned, so one image can't break a page; in debug
      * mode it throws instead.
      *

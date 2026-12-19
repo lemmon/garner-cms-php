@@ -330,6 +330,52 @@ Calling `file.url()` publishes the file to `public/media/<hash>/` and makes it
 publicly downloadable. Do not call `url()` for private or access-controlled
 files; stream those through a controller with an access check.
 
+Resize, crop and convert images in the template rather than by hand. Each call
+returns a new recipe; the file itself is unchanged:
+
+```twig
+{% set hero = page.file('hero.jpg').format('webp') %}
+<img src="{{ hero.resize(1200).url }}"
+     srcset="{{ hero.srcset([480, 800, 1200, 1600, 2400]) }}"
+     sizes="(min-width: 60rem) 60rem, 100vw"
+     width="{{ hero.width }}" height="{{ hero.height }}" alt="{{ hero.alt }}">
+```
+
+- `resize(w, h = null)` fits inside the box; `crop(w, h)` fills it, cropping the
+  overflow; `ratio(w, h)` crops to a shape without resizing (start a crop's
+  `srcset` from it); `format('jpg'|'png'|'webp'|'avif'|'gif')`;
+  `quality(1-100)`, otherwise `app.media.quality` applies.
+- Recipes never upscale or distort a photo, so one width list fits every image:
+  `srcset()` drops widths larger than the image. Don't branch on the image's
+  size, SVG or animation; those pass through as the original, keeping their own
+  shape (`crop()` fits them in the box, `ratio()` does nothing).
+- Recipes start only from JPEG, PNG, WebP, AVIF, GIF and SVG. Starting one from
+  any other image (an `.ico`, which `page.files.images` includes) throws, and
+  so does starting one from an image whose size can't be read (a broken file,
+  an SVG with neither `width`/`height` nor `viewBox`). Skip `.ico` files in a
+  loop over every image, and fix or replace a broken file.
+- Transforms don't redact. The original is published whenever a copy can't be
+  made, so remove GPS data and crop out anything private before committing an
+  image; never rely on `crop()` or stripped metadata to hide it.
+- `width` and `height` are computed without making anything. Always print them
+  on `<img>` (the recipe's own, so a crop reports the crop's shape).
+- `url` (and each width in `srcset()`) writes the copy to `public/media/` on
+  first render. Name a few widths per image, not dozens: the first render of a
+  page makes every copy it names.
+- For AVIF, use `<picture>` with `sources(widths, ['avif', 'webp'])`, which
+  returns `type` and `srcset` per format and leaves out formats the host can't
+  write. Don't hand-write `<source type="image/avif">`: on a host without AVIF
+  it would announce AVIF and serve WebP.
+- Give cropped images both `aspect-ratio` (the crop's shape) and
+  `object-fit: cover` in CSS. The file served may keep its own shape (SVG,
+  animated, or the original when a copy can't be made); the pair crops it into
+  the box instead of letting it reshape or stretch the layout.
+- Crops centre on the sidecar's `"focus": [x, y]` (fractions, 0 to 1) when set.
+  Add one when a crop cuts off the subject; don't add it otherwise.
+- Resizing needs PHP's GD extension. `vendor/bin/garner validate` lists the
+  formats the host can write. A failure logs once and serves the original (it
+  throws in debug mode).
+
 The site's own static files in `public/` (build output such as
 `public/assets/main.css`, fonts, icons) are not page files. Link every one of
 them through `asset()` rather than a bare path, so the URL changes when the
@@ -598,7 +644,8 @@ The source of truth is the file tree, not generated caches.
 
 - `runtime/index.sqlite` is a rebuildable route index.
 - Application and Twig cache files under `runtime/cache/` are rebuildable.
-- Published media under `public/media/` is derived from page-owned files.
+- Published media under `public/media/` (originals and resized copies) is
+  derived from page-owned files.
 
 After content, template, or deployment changes, `vendor/bin/garner reindex` may be
 needed. For production deploys, refresh compiled templates and the index with:

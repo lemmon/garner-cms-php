@@ -6,7 +6,7 @@ proprietary content format to learn — humans and AI agents edit the same files
 
 ## Requirements
 
-- PHP 8.4+ with `pdo_sqlite`
+- PHP 8.4+ with `pdo_sqlite`, and `gd` to resize and convert images
 - Composer
 
 ## Quick start
@@ -265,6 +265,164 @@ routes/about/team.jpg.json     { "alt": "The team", "credit": "Jane" }
 The sidecar attaches to the file (`page.file('team.jpg').meta`, or `.alt` for its
 `alt`) and is not loaded as a content value. See [`docs/media-handling.md`](docs/media-handling.md) for the full
 design and open questions.
+
+### Resized and converted images
+
+An image can be resized, cropped and re-encoded from the template. Each call returns
+a new recipe and leaves the file alone, so a chain can start from the same image as
+often as needed:
+
+```twig
+{% set photo = page.file('team.jpg') %}
+{% set small = photo.resize(800).format('webp') %}
+<img src="{{ small.url }}" width="{{ small.width }}" height="{{ small.height }}" alt="{{ photo.alt }}">
+```
+
+- `resize(width, height = null)` fits the image inside the box and keeps its aspect
+  ratio. With one argument only the width is bounded.
+- `crop(width, height)` fills the box exactly and crops what overflows.
+- `ratio(width, height)` crops to an aspect ratio at the largest size the image
+  allows, without resizing. It's the usual start for a `srcset` of a crop.
+- `format(name)` re-encodes as `jpg`, `png`, `webp`, `avif` or `gif`. Without it the
+  result keeps the source's format.
+- `quality(1–100)` sets the encoder quality for JPEG, WebP and AVIF. Without it,
+  `app.media.quality` in `config/app.php` applies (JPEG 82, WebP 80, AVIF 60).
+- `url`, `width`, `height`, `alt`, `meta`, `srcset()` and `sources()` work on any
+  recipe, the same as on the file.
+
+A recipe of a photo never upscales or distorts. `resize(2000)` on a 1200px image gives 1200px,
+and `crop(1600, 900)` on a 1200 × 1200 image gives 1200 × 675: the requested shape at
+the largest size the image has. Crops are centred, or centred on the point a sidecar
+names as fractions of the width and height, which keeps a face in frame across
+several ratios:
+
+```json
+{ "alt": "The team", "focus": [0.3, 0.4] }
+```
+
+However the template chains it, a recipe is made in one step from the original, never
+from an earlier copy, so `photo.crop(1600, 900).resize(800)` and `photo.crop(800, 450)`
+are the same file.
+
+`width` and `height` are worked out from the recipe without making anything. `url`
+writes the copy to `public/media/<key>/team-800w.webp` the first time a template asks
+for it; after that the file is already there and the web server serves it directly,
+under the same one-year cache headers as other media (see below). The key changes
+whenever the image, the recipe or the quality setting does, so a replaced photo gets
+new URLs. Old copies stay behind in `public/media/` until it's cleared. Everything
+there can be deleted, and is made again when a page that uses it next renders, but
+HTML cached outside PHP (a CDN, a page cache) still links the old URLs and gets 404s
+until that cache is cleared too.
+
+What to expect:
+
+- **It needs PHP's GD extension.** `vendor/bin/garner validate` lists the formats the
+  host can write. A format it can't write falls back to WebP, then to the source's
+  format, and is logged once.
+- **The first render of an image-heavy page is slow,** since it makes every copy the
+  page names. Once a request has spent 10 seconds resizing (half of
+  `max_execution_time` when that is lower), it starts no more copies: the rest are
+  served as originals and made by later requests. That keeps a page of many images
+  from timing out; one very large image can still take longer on its own.
+- **A copy that can't be made doesn't break the page.** Too little memory, pixel data
+  GD can't decode or a host without GD logs the reason once and serves the original
+  instead; in debug mode it throws. A `srcset` or `<source>` leaves that width out
+  instead, since the original would claim a width it doesn't have. An image whose
+  size can't be read at all (a truncated or misnamed file, an SVG with neither
+  `width`/`height` nor a `viewBox`) is different: a recipe can't know its `width`
+  and `height`, so starting one throws. Fix the file. Recipes also start only from
+  JPEG, PNG, WebP, AVIF, GIF and SVG: an `.ico` (which `page.files.images` includes)
+  throws too, so a loop over every image should skip it.
+- **Metadata is stripped from the copies.** EXIF (GPS location included) and XMP
+  never reach them. The original is still published whenever a copy can't be made,
+  so a transform is not a way to hide anything: remove location data, and crop out
+  anything private, before the image is committed. Colour profiles are dropped too:
+  most web images are sRGB, where nothing changes, but a wide-gamut photo straight
+  off a phone can shift slightly.
+- **SVG and animated images pass through.** Their recipes serve the original file
+  (GD would keep only an animation's first frame), and `width` and `height` follow
+  the recipe, so templates don't need to branch on SVG or animation. The file keeps its own
+  shape, though: `crop()` fits it inside the box and `ratio()` changes nothing. An SVG
+  scales up as well as down; an animated image is never reported larger than it is.
+
+### Responsive images
+
+`srcset(widths)` gives a recipe at each width, ready for the `srcset` attribute.
+Widths larger than the image are dropped and its own width takes their place, so the
+same list works for small and large images. Let the browser pick with `sizes`:
+
+```twig
+{% set hero = page.file('hero.jpg').format('webp') %}
+<img src="{{ hero.resize(1200).url }}"
+     srcset="{{ hero.srcset([480, 800, 1200, 1600, 2400]) }}"
+     sizes="(min-width: 60rem) 60rem, 100vw"
+     width="{{ hero.width }}" height="{{ hero.height }}" alt="{{ hero.alt }}">
+```
+
+`width` and `height` give the browser the aspect ratio before the image loads, so
+the page doesn't jump; pair them with `height: auto` in CSS where the image is
+scaled. WebP works in every current browser, so for most sites this is all a hero
+needs.
+
+For AVIF as well, use `<picture>`. `sources(widths, formats)` returns one entry per
+format, best first, each with `type` and `srcset`. It leaves out a format the host
+can't write (rather than announcing AVIF and serving WebP), and the recipe's own
+format, which the `<img>` already covers:
+
+```twig
+{% set photo = page.file('hero.jpg') %}
+{% set widths = [480, 800, 1200, 1600, 2400] %}
+{% set sizes = '(min-width: 60rem) 60rem, 100vw' %}
+<picture>
+  {% for source in photo.sources(widths, ['avif', 'webp']) %}
+    <source type="{{ source.type }}" srcset="{{ source.srcset }}" sizes="{{ sizes }}">
+  {% endfor %}
+  <img src="{{ photo.resize(1200).url }}" srcset="{{ photo.srcset(widths) }}" sizes="{{ sizes }}"
+       width="{{ photo.width }}" height="{{ photo.height }}" alt="{{ photo.alt }}"
+       loading="lazy" decoding="async">
+</picture>
+```
+
+The markup stays in the template, so `class`, `loading`, `fetchpriority` and the
+rest are yours to set. For SVG and animated images `sources()` returns nothing and
+`srcset()` gives the original, so the same template prints a plain `<img>`.
+
+A crop at several widths is the same chain, started from `ratio()`. Every width keeps
+the crop's shape:
+
+```twig
+{% for child in page.children %}
+  {% set image = child.file('cover.jpg') %}
+  {% if image %}
+    {% set cover = image.ratio(4, 3).format('webp') %}
+    <img src="{{ cover.resize(600).url }}" srcset="{{ cover.srcset([300, 600, 900]) }}"
+         sizes="(min-width: 60rem) 20rem, 100vw"
+         width="{{ cover.width }}" height="{{ cover.height }}" alt="{{ image.alt }}"
+         loading="lazy">
+  {% endif %}
+{% endfor %}
+```
+
+Give cropped images a box of the crop's shape and `object-fit: cover`, together:
+
+```css
+.card img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+```
+
+The file served doesn't always have the crop's shape: an SVG or animated image keeps
+its own, and so does the original served when a crop can't be made. The box holds the
+layout's shape, and `object-fit` crops the image into it instead of stretching it.
+
+For a different crop per breakpoint (art direction), give each `<source>` a `media`
+query and its own recipe, such as `photo.ratio(1, 1).sources(…)` for narrow screens
+and `photo.ratio(21, 9).sources(…)` for wide ones. See
+[`docs/image-transforms.md`](docs/image-transforms.md) for that example and the
+design behind transforms.
 
 ### Static files in `public/`
 
@@ -1169,7 +1327,8 @@ generator), `index.mode`, `rendering.default_template`, `twig.*`,
 `session.*` (`cookie`, `lifetime`, `store`, `path` — see Sessions above),
 `cache.path` (where the disposable application cache keeps its SQLite file),
 `store.path` (where the key-value store keeps its SQLite file — see
-Key-value store above), and
+Key-value store above), `media.quality` (encoder quality per format for
+resized images — see Resized and converted images above), and
 `csrf.check_origin` (on by default: cross-site form POSTs — mismatched
 `Origin` / `Sec-Fetch-Site` — answer 403; JSON APIs and header-less
 non-browser clients are unaffected).

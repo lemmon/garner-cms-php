@@ -1,9 +1,11 @@
 # Image transforms
 
-> Status: **in progress.** Steps 1 to 3 are implemented: the recipe
+> Status: **in progress.** Steps 1 to 4 are implemented: the recipe
 > (`Garner\Content\ImageTransform`), the GD engine that renders it
-> (`GdImageEngine`), and `url`, `srcset()` and `sources()` through
-> `MediaPublisher`. Docs and `llms.txt` are next. It picks up open question O5 from
+> (`GdImageEngine`), `url`, `srcset()` and `sources()` through
+> `MediaPublisher`, and the user docs (README's "Resized and converted images"
+> and "Responsive images", and `llms.txt`). The endpoint (#31) and garbage
+> collection (#32) are next. It picks up open question O5 from
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
@@ -40,10 +42,10 @@ Costs, accepted for v1:
 
 - **The first render of an image-heavy page is slow,** since it makes every
   derivative it names. Later renders find the files and skip the work. One
-  request spends at most 10 seconds resizing (half of `max_execution_time`
-  when that is lower); past it, the rest are served as originals (or left out
-  of a `srcset`) and made by later requests, so the first view doesn't time
-  out. A warm-up command could take that cost off visitors (open question Q6).
+  request starts no new derivative once it has spent 10 seconds resizing
+  (half of `max_execution_time` when that is lower); the rest are served as
+  originals (or left out of a `srcset`) and made by later requests. It's a
+  threshold, not a ceiling: one very large image can still run past it. A warm-up command could take that cost off visitors (open question Q6).
 - **A page cache that skips PHP still misses files** (#31). That is true of
   originals today, so transforms don't make it worse. When #31 lands, the
   endpoint can rebuild derivatives too; see "Path to the endpoint".
@@ -347,9 +349,10 @@ writes the markup:
    original would claim a width or type it doesn't have. Each failure is
    logged once per request and reason, so a host without GD logs one line,
    not one per image. A failed crop serves the uncropped original while its
-   `width` and `height` still describe the crop, so crop images want
-   `object-fit: cover` or `height: auto` in CSS to keep their shape when that
-   happens. `garner validate` lists the writable formats.
-4. Docs, `llms.txt`, and a recipe for responsive images.
+   `width` and `height` still describe the crop, so crop images want a box of
+   the crop's shape (`aspect-ratio`) and `object-fit: cover`, together, to keep
+   their shape when that happens. `garner validate` lists the writable formats.
+4. ~~Docs, `llms.txt`, and a recipe for responsive images.~~ Done, in the
+   README and `llms.txt`.
 5. Then #31 (endpoint plus recorded recipes) and #32 (garbage collection),
    which derivatives make more pressing.

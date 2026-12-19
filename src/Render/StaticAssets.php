@@ -28,7 +28,7 @@ final class StaticAssets
 
     private const string IMMUTABLE = 'public, max-age=31536000, immutable';
 
-    /** For the redirect from a version that isn't current: never stored. */
+    /** For a redirect from an outdated URL: never stored. */
     private const string REVALIDATE = 'private, no-cache';
 
     /**
@@ -117,6 +117,15 @@ final class StaticAssets
     }
 
     /**
+     * The Content-Type served for a file extension, or null for a type that
+     * isn't served this way.
+     */
+    public static function mimeType(string $extension): ?string
+    {
+        return self::TYPES[strtolower($extension)] ?? null;
+    }
+
+    /**
      * The response for a request to a versioned URL, or null when the path
      * isn't one (the request then routes as usual).
      *
@@ -155,24 +164,36 @@ final class StaticAssets
         }
 
         if ($version !== $match['version']) {
-            return new Response('', 302, [
-                'Location' =>
-                    $request->basePath()
-                        . $this->encodePath($source)
-                        . ($request->queryString() === '' ? '' : '?' . $request->queryString()),
-                'Cache-Control' => self::REVALIDATE,
-            ]);
+            return self::redirect(
+                $request->basePath()
+                . $this->encodePath($source)
+                . ($request->queryString() === '' ? '' : '?' . $request->queryString()),
+            );
         }
 
-        $type = self::TYPES[strtolower($extension)];
+        return self::fileResponse($request, $file, self::TYPES[strtolower($extension)], $version);
+    }
+
+    /**
+     * A file whose URL changes with its content, cached for a year and
+     * revalidated by its ETag.
+     *
+     * @internal Also serves the copies MediaEndpoint makes again.
+     */
+    public static function fileResponse(
+        Request $request,
+        string $path,
+        string $type,
+        string $etag,
+    ): BinaryFileResponse {
         $response = new BinaryFileResponse(
-            $file,
+            $path,
             headers: ['Content-Type' => $type],
             public: false,
             autoLastModified: true,
         );
         $response->headers->set('Cache-Control', self::IMMUTABLE);
-        $response->setEtag($version);
+        $response->setEtag($etag);
         $request->prepareFileResponse($response);
 
         // prepare() appends `charset=utf-8` to every text/* type; restore the
@@ -182,6 +203,19 @@ final class StaticAssets
         }
 
         return $response;
+    }
+
+    /**
+     * A redirect from an outdated URL to the current one, never stored.
+     *
+     * @internal Also used by MediaEndpoint.
+     */
+    public static function redirect(string $url): Response
+    {
+        return new Response('', 302, [
+            'Location' => $url,
+            'Cache-Control' => self::REVALIDATE,
+        ]);
     }
 
     /**

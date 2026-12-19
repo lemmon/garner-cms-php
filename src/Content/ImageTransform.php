@@ -71,6 +71,14 @@ final class ImageTransform
     private ?string $format = null;
     private ?int $quality = null;
 
+    /**
+     * The output size a recorded recipe was made at (see fromRecipe()), kept as
+     * is: recomputing it from the rounded region could miss it by a pixel.
+     *
+     * @var array{int<1, max>, int<1, max>}|null
+     */
+    private ?array $size = null;
+
     private function __construct(
         private readonly File $source,
         private readonly int $sourceWidth,
@@ -81,6 +89,15 @@ final class ImageTransform
     ) {
         $this->regionWidth = $sourceWidth;
         $this->regionHeight = $sourceHeight;
+    }
+
+    /**
+     * A recorded output size belongs to the recorded recipe alone: any step
+     * chained onto it works out its own.
+     */
+    public function __clone()
+    {
+        $this->size = null;
     }
 
     /**
@@ -122,6 +139,73 @@ final class ImageTransform
             $vector,
             $publisher,
         );
+    }
+
+    /**
+     * Rebuild a derivative's recipe from what recipe() recorded, for the media
+     * endpoint. Null when the record doesn't describe a derivative of this file
+     * as it is now (another pipeline version, a malformed record, a source that
+     * can no longer be transformed); the caller then checks the key, which also
+     * catches a host that can no longer write the recorded format.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $recipe
+     */
+    public static function fromRecipe(File $file, MediaPublisher $publisher, array $recipe): ?self
+    {
+        $region = $recipe['region'] ?? null;
+        $size = $recipe['size'] ?? null;
+        $format = $recipe['format'] ?? null;
+        $quality = $recipe['quality'] ?? null;
+
+        if (
+            ($recipe['version'] ?? null) !== self::PIPELINE_VERSION
+            || !self::isPositiveList($region, 4, 2)
+            || !self::isPositiveList($size, 2, 0)
+            || !is_string($format)
+            || !array_key_exists($format, self::FORMATS)
+            || !($quality === null || is_int($quality) && $quality >= 1 && $quality <= 100)
+            || !self::canTransform($file)
+        ) {
+            return null;
+        }
+
+        /** @var array{int, int, int<1, max>, int<1, max>} $region */
+        /** @var array{int<1, max>, int<1, max>} $size */
+        $copy = self::of($file, $publisher);
+
+        if ($copy->passthrough) {
+            return null;
+        }
+
+        [$copy->x, $copy->y, $copy->regionWidth, $copy->regionHeight] = $region;
+        $copy->scale = $size[0] / $region[2];
+        $copy->size = $size;
+        $copy->format = $format;
+        $copy->quality = $quality;
+
+        return $copy;
+    }
+
+    /**
+     * What a derivative is made from, resolved, for MediaRecords: the source
+     * rectangle, the output size, the format and quality actually written, and
+     * the pipeline version.
+     *
+     * @internal
+     *
+     * @return array{version: int, region: list<int>, size: list<int>, format: string, quality: int|null}
+     */
+    public function recipe(): array
+    {
+        return [
+            'version' => self::PIPELINE_VERSION,
+            'region' => array_values($this->region()),
+            'size' => [$this->width(), $this->height()],
+            'format' => $this->outputFormat(),
+            'quality' => $this->outputQuality(),
+        ];
     }
 
     /**
@@ -249,6 +333,10 @@ final class ImageTransform
      */
     public function width(): int
     {
+        if ($this->size !== null) {
+            return $this->size[0];
+        }
+
         return max(1, (int) round($this->regionWidth * $this->scale));
     }
 
@@ -259,6 +347,10 @@ final class ImageTransform
      */
     public function height(): int
     {
+        if ($this->size !== null) {
+            return $this->size[1];
+        }
+
         return max(1, (int) round($this->regionHeight * $this->scale));
     }
 
@@ -472,13 +564,17 @@ final class ImageTransform
             return $this->source->hash();
         }
 
+        // The recipe's fields with the source hash after the version: the
+        // order every published key was hashed in.
+        $recipe = $this->recipe();
+
         return hash('xxh128', json_encode([
-            self::PIPELINE_VERSION,
+            $recipe['version'],
             $this->source->hash(),
-            array_values($this->region()),
-            [$this->width(), $this->height()],
-            $this->outputFormat(),
-            $this->outputQuality(),
+            $recipe['region'],
+            $recipe['size'],
+            $recipe['format'],
+            $recipe['quality'],
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -644,6 +740,25 @@ final class ImageTransform
         }
 
         return [$this->x + ($this->regionWidth / 2), $this->y + ($this->regionHeight / 2)];
+    }
+
+    /**
+     * Whether $value is a list of $count non-negative ints, those from index
+     * $positiveFrom on at least 1.
+     */
+    private static function isPositiveList(mixed $value, int $count, int $positiveFrom): bool
+    {
+        if (!is_array($value) || !array_is_list($value) || count($value) !== $count) {
+            return false;
+        }
+
+        foreach ($value as $index => $number) {
+            if (!is_int($number) || $number < ($index >= $positiveFrom ? 1 : 0)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -32,6 +32,7 @@ final class Console
         $cli = new ConsoleApplication('Garner');
         $cli->setAutoExit(false);
         $cli->addCommand(new CacheClearCommand($this->app));
+        $cli->addCommand(new MediaCleanCommand($this->app));
         $cli->addCommand(new ReindexCommand($this->app));
         $cli->addCommand(new ServeCommand($this->app));
         $cli->addCommand(new SessionGcCommand($this->app));

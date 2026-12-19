@@ -33,6 +33,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `srcset` per extra format for a `<picture>`, leaving out formats the host
   can't write. SVG and animated images pass through as the original.
   ([#35](https://github.com/lemmon/garner-cms-php/issues/35))
+- **Missing media is made again on request.** Each copy published into
+  `public/media/` is recorded in `storage/media.sqlite`, and a request for a
+  missing one (HTML from a page cache or CDN, a new release, another server)
+  is made from its record and served. Only recorded copies are made, so no
+  arbitrary sizes. A changed source redirects to its current original once a
+  render has published it. A file that moves keeps its URLs. nginx
+  needs `try_files $uri /index.php$is_args$args;` in its `/media/` block.
+  ([#31](https://github.com/lemmon/garner-cms-php/issues/31))
+- **`garner media:clean`** removes copies whose source is gone or has
+  changed, and temporary files left by a render that died. `--dry-run` lists
+  them. A removed copy's record is kept for 30 days, for other servers and for
+  redirects from cached HTML. Copies made before this release have no record and stay unless
+  `--unrecorded` is passed, since they can't be made again; `--all` removes
+  every copy and record.
+  ([#32](https://github.com/lemmon/garner-cms-php/issues/32))
 
 ### Changed
 

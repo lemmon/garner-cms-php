@@ -360,7 +360,7 @@ returns a new recipe; the file itself is unchanged:
 - `width` and `height` are computed without making anything. Always print them
   on `<img>` (the recipe's own, so a crop reports the crop's shape).
 - `url` (and each width in `srcset()`) writes the copy to `public/media/` on
-  first render. Name a few widths per image, not dozens: the first render of a
+  first render, and records how to make it again. Name a few widths per image, not dozens: the first render of a
   page makes every copy it names.
 - For AVIF, use `<picture>` with `sources(widths, ['avif', 'webp'])`, which
   returns `type` and `srcset` per format and leaves out formats the host can't
@@ -645,7 +645,17 @@ The source of truth is the file tree, not generated caches.
 - `runtime/index.sqlite` is a rebuildable route index.
 - Application and Twig cache files under `runtime/cache/` are rebuildable.
 - Published media under `public/media/` (originals and resized copies) is
-  derived from page-owned files.
+  derived from page-owned files. Each copy is recorded in
+  `storage/media.sqlite`, and a missing copy is made again from its record
+  when requested, so deleting `public/media/` is safe; it does not unpublish
+  anything. To unpublish a file, change, move or delete it, then run
+  `vendor/bin/garner media:clean`.
+- `vendor/bin/garner media:clean` removes copies whose source is gone or has
+  changed. Suggest it for a deploy hook or cron alongside `session:gc`;
+  `--dry-run` lists what it would remove. Copies without a record (from before
+  records existed) stay unless `--unrecorded` is passed. Don't use
+  `--unrecorded` or `--all` on a site behind a page cache or CDN until its
+  cached pages have been refreshed.
 
 After content, template, or deployment changes, `vendor/bin/garner reindex` may be
 needed. For production deploys, refresh compiled templates and the index with:

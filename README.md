@@ -309,10 +309,8 @@ writes the copy to `public/media/<key>/team-800w.webp` the first time a template
 for it; after that the file is already there and the web server serves it directly,
 under the same one-year cache headers as other media (see below). The key changes
 whenever the image, the recipe or the quality setting does, so a replaced photo gets
-new URLs. Old copies stay behind in `public/media/` until it's cleared. Everything
-there can be deleted, and is made again when a page that uses it next renders, but
-HTML cached outside PHP (a CDN, a page cache) still links the old URLs and gets 404s
-until that cache is cleared too.
+new URLs. Old copies stay behind until `media:clean` removes them (see Missing and
+stale media below).
 
 What to expect:
 
@@ -424,6 +422,53 @@ and `photo.ratio(21, 9).sources(…)` for wide ones. See
 [`docs/image-transforms.md`](docs/image-transforms.md) for that example and the
 design behind transforms.
 
+### Missing and stale media
+
+Copies are made while a page renders, so HTML served without a render can link a copy
+that isn't on this disk: a page cache or CDN serving the HTML after `public/media/`
+was cleared, a new release directory that starts with an empty one, or another server
+behind a load balancer. Garner makes those again on request. Each copy made is
+recorded in `storage/media.sqlite` (the source's path, its content hash, and the
+recipe), and a request for a missing `/media/…` file that the web server hands to
+Garner is made from its record and served with the same one-year cache header.
+
+- **Only recorded copies are made.** A URL no render produced is a 404, so the
+  endpoint can't be used to make arbitrary sizes, and it never publishes a file no
+  template called `url()` on.
+- **A changed or deleted source** can't give back the old copy, and neither can a
+  copy that can no longer be made (a Garner update that changes resizing, a format
+  this host can't write). Those get an uncached redirect to the file's current
+  original once a render has published that, so the page still shows an image;
+  until then, and for a deleted source, it's a 404. The endpoint never publishes
+  bytes no render asked for.
+- **A file that moves keeps its URLs.** The next render of its new page records the
+  new location (and remakes any copy `media:clean` removed in between, since until
+  then the old path counts as gone).
+- **`storage/` holds the records,** so keep it across releases and share it between
+  servers, as the key-value store and sessions already need. A server without the
+  record answers 404.
+- **The web server must hand missing files to Garner.** Apache's usual
+  front-controller rewrite does; for nginx, see the `/media/` block below.
+
+`vendor/bin/garner media:clean` removes copies whose source is gone or has changed,
+and temporary files left by a render that died. It exits nonzero and lists any file
+it couldn't remove. Run it from a deploy hook or cron, like `session:gc`.
+`--dry-run` lists what it would remove. A copy whose source is unchanged stays, even
+once no template asks for it. The record of a removed copy is kept for 30 days, so
+other servers sharing `storage/` still find their own copies stale, and old URLs in
+cached HTML still redirect to the current original.
+
+Copies with no record (made before Garner recorded them, or whose record couldn't be
+written) are kept, because the endpoint can't make them again: cached HTML that
+links one would lose it for good. `--unrecorded` removes them too, once they are an
+hour old; run it after an upgrade once cached pages have been refreshed. `--all`
+removes every copy and record, which is only safe when no HTML is cached outside
+PHP.
+
+Because the endpoint can make a copy again, removing a `url()` call from a template
+doesn't unpublish a file, and neither does deleting `public/media/`. Change, move or
+delete the file itself, then run `media:clean`.
+
 ### Static files in `public/`
 
 The site's own static files (the CSS and JavaScript a build step writes to
@@ -492,8 +537,12 @@ nginx:
 ```nginx
 location ^~ /media/ {
     add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri /index.php$is_args$args;
 }
 ```
+
+The `try_files` line hands a missing copy to Garner, which makes it again (see
+Missing and stale media).
 
 ### Co-located template, controller, and action
 

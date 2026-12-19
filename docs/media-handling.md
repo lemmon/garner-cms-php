@@ -143,17 +143,18 @@ belongs in `routes/` (or the O3 loose container), not in `public/`.
 
 Each is tracked in its own GitHub issue, which holds the options:
 
-- **O1 — Cache that skips PHP.** A page cache serves HTML without running PHP,
-  so a lazy `url()` publish never fires; materialize files at a media endpoint
-  instead. [#31](https://github.com/lemmon/garner-cms-php/issues/31)
-- **O2 — Garbage collection** of stale published copies.
+- **O1 — Cache that skips PHP.** Implemented: a missing copy is made again
+  from its record; see [`media-endpoint.md`](media-endpoint.md).
+  [#31](https://github.com/lemmon/garner-cms-php/issues/31)
+- **O2 — Garbage collection** of stale published copies. Implemented as
+  `media:clean`; see [`media-endpoint.md`](media-endpoint.md).
   [#32](https://github.com/lemmon/garner-cms-php/issues/32)
 - **O3 — Loose / site-level assets** that belong to no page.
   [#33](https://github.com/lemmon/garner-cms-php/issues/33)
 - **O4 — Private / streamed files** (`RenderedResponse::file()`).
   [#34](https://github.com/lemmon/garner-cms-php/issues/34)
-- **O5 — Thumbnails / transforms.** Implemented at render time, without O1's
-  endpoint; see [`image-transforms.md`](image-transforms.md).
+- **O5 — Thumbnails / transforms.** Implemented at render time; O1's endpoint
+  remakes missing ones. See [`image-transforms.md`](image-transforms.md).
   [#35](https://github.com/lemmon/garner-cms-php/issues/35)
 - **O6 — Conveniences**: computed image dimensions and `file.alt()` shipped;
   `.txt` as an asset remains open.

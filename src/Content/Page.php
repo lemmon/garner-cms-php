@@ -280,8 +280,10 @@ final class Page
      * Whether a filename is safe to treat as a page asset — shared by file() and
      * files() so both accept exactly the same names. Reserved (`+`/`.`) prefixes and
      * path separators (`/`, and `\` which is valid on Unix but reserved here) are out.
+     *
+     * @internal Also checks the sources MediaRecords holds.
      */
-    private static function isSafeAssetName(string $name): bool
+    public static function isSafeAssetName(string $name): bool
     {
         return (
             $name !== ''

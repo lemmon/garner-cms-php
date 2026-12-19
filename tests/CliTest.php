@@ -6,6 +6,7 @@ namespace Garner\Tests;
 
 use Garner\Cli\CacheClearCommand;
 use Garner\Cli\CreatePageCommand;
+use Garner\Cli\MediaCleanCommand;
 use Garner\Cli\PagePreviewCommand;
 use Garner\Cli\ReindexCommand;
 use Garner\Cli\ValidateCommand;
@@ -76,6 +77,30 @@ final class CliTest extends TestCase
         $tester = $this->runCommand(new ValidateCommand($app), ['--json' => true]);
 
         self::assertStringContainsString('"image_formats"', $tester->getDisplay());
+    }
+
+    public function testMediaCleanRemovesCopiesOfChangedFiles(): void
+    {
+        $this->writeEntry('', ['created' => '2026-06-19']);
+        $this->writeFile('routes/notes.pdf', 'first');
+        $app = $this->app();
+        $page = $app->pages()->find('/');
+        $url = $page->file('notes.pdf')?->url();
+        self::assertIsString($url);
+        $this->writeFile('routes/notes.pdf', 'second');
+
+        $dryRun = $this->runCommand(new MediaCleanCommand($app), ['--dry-run' => true]);
+        self::assertStringContainsString(substr($url, strlen('/media/')), $dryRun->getDisplay());
+        self::assertStringContainsString(
+            'Would remove 1 file (5 B) and 0 records.',
+            $dryRun->getDisplay(),
+        );
+        self::assertFileExists($this->root . '/public' . $url);
+
+        $tester = $this->runCommand(new MediaCleanCommand($app), []);
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertSame("Removed 1 file (5 B) and 0 records.\n", $tester->getDisplay());
+        self::assertFileDoesNotExist($this->root . '/public' . $url);
     }
 
     public function testPageCreateScaffoldsEntry(): void

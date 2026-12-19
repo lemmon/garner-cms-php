@@ -6,6 +6,7 @@ namespace Garner\Core;
 
 use Garner\Content\ContentIndex;
 use Garner\Content\MediaPublisher;
+use Garner\Content\MediaRecords;
 use Garner\Content\PageLoader;
 use Garner\Content\Pages;
 use Garner\Content\PublicSite;
@@ -14,6 +15,7 @@ use Garner\Content\TreeValidator;
 use Garner\Render\CustomRoutes;
 use Garner\Render\Favicon;
 use Garner\Render\MarkdownRenderer;
+use Garner\Render\MediaEndpoint;
 use Garner\Render\PageActions;
 use Garner\Render\PageControllers;
 use Garner\Render\RenderedResponse;
@@ -51,6 +53,10 @@ final class Application
     private ?SessionStore $sessionStore = null;
     private ?SiteLoader $siteLoader = null;
     private ?StaticAssets $staticAssets = null;
+
+    private ?MediaRecords $mediaRecords = null;
+
+    private ?MediaEndpoint $mediaEndpoint = null;
     private ?Config $configReader = null;
     private ?string $siteUrl = null;
     private ?Store $store = null;
@@ -409,6 +415,28 @@ final class Application
             publicPath: $this->projectPath('public'),
             quality: $this->mediaQuality(),
             debug: $this->isDebug(),
+            records: $this->mediaRecords(),
+        );
+    }
+
+    /**
+     * How each copy in public/media/ was made, in storage/media.sqlite: under
+     * storage/, which a deploy shares across releases and servers, so the media
+     * endpoint finds the record wherever the copy is missing.
+     */
+    public function mediaRecords(): MediaRecords
+    {
+        return $this->mediaRecords ??= new MediaRecords(
+            path: $this->projectPath('storage') . '/media.sqlite',
+            routesPath: $this->projectPath('routes'),
+        );
+    }
+
+    public function mediaEndpoint(): MediaEndpoint
+    {
+        return $this->mediaEndpoint ??= new MediaEndpoint(
+            publisher: $this->mediaPublisher(),
+            records: $this->mediaRecords(),
         );
     }
 

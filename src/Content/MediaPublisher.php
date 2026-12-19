@@ -49,6 +49,21 @@ final class MediaPublisher
      */
     private const RENDER_BUDGET = 10.0;
 
+    /**
+     * A copy's directory name: the content hash of an original, or the key of
+     * a derivative.
+     *
+     * @internal Shared with MediaCleaner.
+     */
+    public const KEY_PATTERN = '[0-9a-f]{32}';
+
+    /**
+     * A temporary file being written, which a request never links.
+     *
+     * @internal Shared with MediaCleaner.
+     */
+    public const TEMP_PATTERN = '/^\\.[0-9a-f]{16}\\.tmp$/D';
+
     // Properties added since the first release carry defaults, so a publisher
     // unserialized from an older cache entry still has them.
 
@@ -65,6 +80,14 @@ final class MediaPublisher
     private ?Closure $log = null;
 
     private ?float $renderBudget = null;
+
+    private ?MediaRecords $records = null;
+
+    /**
+     * Set after a record can't be written, so a locked or broken records file
+     * costs one busy timeout per request, not one per image.
+     */
+    private bool $recordsFailed = false;
 
     private float $renderSeconds = 0.0;
 
@@ -84,6 +107,8 @@ final class MediaPublisher
      *     reported; PHP's error log by default.
      * @param float|null $renderBudget Seconds of resizing per request; see
      *     RENDER_BUDGET.
+     * @param MediaRecords|null $records Where each copy made is recorded, so
+     *     the media endpoint can make it again; nothing is recorded without.
      */
     public function __construct(
         private readonly string $publicPath,
@@ -93,11 +118,25 @@ final class MediaPublisher
         bool $debug = false,
         ?Closure $log = null,
         ?float $renderBudget = null,
+        ?MediaRecords $records = null,
     ) {
         $this->engine = $engine;
         $this->debug = $debug;
         $this->log = $log;
         $this->renderBudget = $renderBudget;
+        $this->records = $records;
+    }
+
+    /**
+     * A publisher cached with a file starts each request afresh: the render
+     * budget, the records failure and what was logged belong to the request
+     * that cached it.
+     */
+    public function __wakeup(): void
+    {
+        $this->recordsFailed = false;
+        $this->renderSeconds = 0.0;
+        $this->logged = [];
     }
 
     /**
@@ -116,15 +155,48 @@ final class MediaPublisher
     {
         $hash = $file->hash();
         $filename = $file->filename();
-        $target = $this->mediaRoot() . '/' . $hash . '/' . $filename;
+        $made = !is_file($this->mediaPath($hash, $filename));
 
-        if (!is_file($target)) {
+        if ($made) {
             // publish() returns the hash of the bytes it actually wrote, which may
             // differ from the source hash above if the source changed mid-request.
             $hash = $this->publish($file->path(), $filename);
         }
 
-        return $this->urlPrefix . '/' . $hash . '/' . rawurlencode($filename);
+        $this->record($hash, $filename, $file, null, $made);
+
+        return $this->mediaUrl($hash, $filename);
+    }
+
+    /**
+     * Publish the original again, but only if its bytes still hash to $hash,
+     * the hash a render recorded; otherwise nothing is published.
+     *
+     * @internal For the media endpoint, which must not publish bytes no render
+     *     asked for.
+     */
+    public function republish(File $file, string $hash): void
+    {
+        if (!is_file($this->mediaPath($hash, $file->filename()))) {
+            $this->publish($file->path(), $file->filename(), $hash);
+        }
+    }
+
+    /**
+     * The URL of the file as it is now, when that is already published; null
+     * otherwise. Publishes nothing.
+     *
+     * @internal For the media endpoint, which must not publish a file no
+     *     render asked for.
+     */
+    public function publishedUrl(File $file): ?string
+    {
+        $hash = $file->hash();
+        $filename = $file->filename();
+
+        return is_file($this->mediaPath($hash, $filename))
+            ? $this->mediaUrl($hash, $filename)
+            : null;
     }
 
     /**
@@ -194,9 +266,10 @@ final class MediaPublisher
 
         $key = $transform->key();
         $filename = $transform->filename();
-        $target = $this->mediaRoot() . '/' . $key . '/' . $filename;
+        $target = $this->mediaPath($key, $filename);
+        $made = !is_file($target);
 
-        if (!is_file($target)) {
+        if ($made) {
             if ($this->renderSeconds > $this->renderBudget()) {
                 $this->logOnce('budget', sprintf(
                     'Garner: spent %.1fs resizing images on this request; serving originals until a later request makes the rest',
@@ -230,7 +303,9 @@ final class MediaPublisher
             }
         }
 
-        return $this->urlPrefix . '/' . $key . '/' . rawurlencode($filename);
+        $this->record($key, $filename, $transform->file(), $transform, $made);
+
+        return $this->mediaUrl($key, $filename);
     }
 
     /**
@@ -247,7 +322,7 @@ final class MediaPublisher
     {
         $mediaRoot = $this->mediaRoot();
         $this->ensureDirectory($mediaRoot);
-        $tmp = $mediaRoot . '/.' . bin2hex(random_bytes(8)) . '.tmp';
+        $tmp = $this->tempPath();
         $file = $transform->file();
 
         try {
@@ -275,6 +350,97 @@ final class MediaPublisher
             }
         } finally {
             $this->discard($tmp);
+        }
+    }
+
+    /**
+     * Where the copy `<key>/<filename>` is (or would be) on disk.
+     *
+     * @internal For the media endpoint.
+     */
+    public function mediaPath(string $key, string $filename): string
+    {
+        return $this->mediaRoot() . '/' . $key . '/' . $filename;
+    }
+
+    /**
+     * The public URL of the copy `<key>/<filename>`.
+     *
+     * @internal For the media endpoint.
+     */
+    public function mediaUrl(string $key, string $filename): string
+    {
+        return $this->urlPrefix . '/' . $key . '/' . rawurlencode($filename);
+    }
+
+    /**
+     * The key and filename a request path names under the media prefix, or
+     * null when it names no copy.
+     *
+     * @internal For the media endpoint.
+     *
+     * @return array{string, string}|null
+     */
+    public function parseMediaPath(string $path): ?array
+    {
+        $pattern =
+            '~^' . preg_quote($this->urlPrefix, '~') . '/(' . self::KEY_PATTERN . ')/([^/]+)$~D';
+
+        return (
+            preg_match($pattern, rawurldecode($path), $match) === 1 ? [$match[1], $match[2]] : null
+        );
+    }
+
+    private function tempPath(): string
+    {
+        return $this->mediaRoot() . '/.' . bin2hex(random_bytes(8)) . '.tmp';
+    }
+
+    /**
+     * Record how a copy was made. A copy found already made is recorded only
+     * for a source it has no record for yet (the same file in another page, a
+     * page that moved), so its record follows wherever the file lives now. A
+     * record that can't be written costs only the endpoint's ability to remake
+     * the copy, so it is logged (thrown in debug mode) rather than failing the
+     * image.
+     *
+     * @param bool $made Whether this request made the copy, rather than finding it.
+     */
+    private function record(
+        string $key,
+        string $filename,
+        File $source,
+        ?ImageTransform $transform,
+        bool $made,
+    ): void {
+        if ($this->records === null || $this->recordsFailed) {
+            return;
+        }
+
+        try {
+            if (!$made && $this->records->has($key, $filename, $source)) {
+                return;
+            }
+
+            // An original's key is the hash of the bytes it was copied from.
+            $this->records->record(
+                $key,
+                $filename,
+                $source,
+                $transform?->recipe(),
+                $transform === null ? $key : $source->hash(),
+            );
+        } catch (Throwable $e) {
+            if ($this->debug) {
+                throw $e;
+            }
+
+            $this->recordsFailed = true;
+            $this->log(sprintf(
+                'Garner: cannot record how %s was made, so no more copies are recorded on this request: %s',
+                $filename,
+                $e->getMessage(),
+            ));
         }
     }
 
@@ -315,7 +481,10 @@ final class MediaPublisher
         return $this->engine ??= new GdImageEngine();
     }
 
-    private function mediaRoot(): string
+    /**
+     * @internal For MediaCleaner.
+     */
+    public function mediaRoot(): string
     {
         return $this->publicPath . $this->urlPrefix;
     }
@@ -325,18 +494,21 @@ final class MediaPublisher
      * move it into <media>/<hash>/<filename>. Hashing the copied bytes rather than the
      * live source guarantees the hash in the URL always matches the published bytes,
      * even if the source is edited mid-request — so any file at <media>/<H>/name holds
-     * bytes whose hash is H. Returns the snapshot's hash.
+     * bytes whose hash is H. Returns the snapshot's hash, or null when $expected is
+     * given and the snapshot doesn't match it (nothing is published then).
      *
      * A snapshot copy (not a symlink to the live source) also keeps the published file
      * serving its exact bytes after the source changes, and avoids the symlink()
      * warning the error handler would turn into a 500 on hosts that disallow symlinks.
+     *
+     * @return ($expected is null ? string : string|null)
      */
-    private function publish(string $source, string $filename): string
+    private function publish(string $source, string $filename, ?string $expected = null): ?string
     {
         $mediaRoot = $this->mediaRoot();
         $this->ensureDirectory($mediaRoot);
 
-        $tmp = $mediaRoot . '/.' . bin2hex(random_bytes(8)) . '.tmp';
+        $tmp = $this->tempPath();
 
         if (!copy($source, $tmp)) {
             $this->discard($tmp);
@@ -352,7 +524,13 @@ final class MediaPublisher
             throw new RuntimeException(sprintf('Unable to hash media file "%s"', $source));
         }
 
-        $target = $mediaRoot . '/' . $hash . '/' . $filename;
+        if ($expected !== null && $hash !== $expected) {
+            $this->discard($tmp);
+
+            return null;
+        }
+
+        $target = $this->mediaPath($hash, $filename);
 
         if (is_file($target)) {
             // Identical content is already published; drop the redundant snapshot.

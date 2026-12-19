@@ -1,11 +1,12 @@
 # Image transforms
 
-> Status: **in progress.** Steps 1 to 4 are implemented: the recipe
+> Status: **implemented.** All five steps are done: the recipe
 > (`Garner\Content\ImageTransform`), the GD engine that renders it
 > (`GdImageEngine`), `url`, `srcset()` and `sources()` through
 > `MediaPublisher`, and the user docs (README's "Resized and converted images"
-> and "Responsive images", and `llms.txt`). The endpoint (#31) and garbage
-> collection (#32) are next. It picks up open question O5 from
+> and "Responsive images", and `llms.txt`). Step 5, the endpoint (#31) and
+> cleanup (#32), is in [`media-endpoint.md`](media-endpoint.md). It picks up
+> open question O5 from
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
@@ -263,10 +264,10 @@ What GD means in practice:
 
 When #31 adds a media endpoint, it can rebuild derivatives as well as
 originals, without opening the `?w=9999` hole: each render-time `url()` call
-records its recipe (a small job file beside the derivative, or a line in a
-manifest), and the endpoint only builds recipes it finds recorded. That is the
-"persisted job file" gate from #35, arrived at from working code instead of
-designed up front.
+records its recipe, and the endpoint only builds recipes it finds recorded.
+That is the "persisted job file" gate from #35, arrived at from working code
+instead of designed up front. Built in step 5, with the records in
+`storage/media.sqlite`; see [`media-endpoint.md`](media-endpoint.md).
 
 ## Decisions
 
@@ -354,5 +355,6 @@ writes the markup:
    their shape when that happens. `garner validate` lists the writable formats.
 4. ~~Docs, `llms.txt`, and a recipe for responsive images.~~ Done, in the
    README and `llms.txt`.
-5. Then #31 (endpoint plus recorded recipes) and #32 (garbage collection),
-   which derivatives make more pressing.
+5. ~~Then #31 (endpoint plus recorded recipes) and #32 (garbage collection),
+   which derivatives make more pressing.~~ Done; see
+   [`media-endpoint.md`](media-endpoint.md).

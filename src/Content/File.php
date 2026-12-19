@@ -220,6 +220,38 @@ final class File
     }
 
     /**
+     * The image at several widths, for `srcset`; see ImageTransform::srcset().
+     *
+     * @param array<mixed> $widths
+     */
+    public function srcset(array $widths): string
+    {
+        // An image Garner can't resize (SVG, ICO, an unreadable file) is served
+        // as is, like a passthrough. Anything else (a PDF) is refused below.
+        if ($this->isImage() && !ImageTransform::canTransform($this)) {
+            return $this->url();
+        }
+
+        return $this->transform()->srcset($widths);
+    }
+
+    /**
+     * One `<source>` per extra format; see ImageTransform::sources().
+     *
+     * @param array<mixed> $widths
+     * @param array<mixed> $formats
+     * @return list<array{type: string, format: string, srcset: string}>
+     */
+    public function sources(array $widths, array $formats): array
+    {
+        if ($this->isImage() && !ImageTransform::canTransform($this)) {
+            return [];
+        }
+
+        return $this->transform()->sources($widths, $formats);
+    }
+
+    /**
      * The empty recipe for this image, the start of every transform chain.
      */
     public function transform(): ImageTransform

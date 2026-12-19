@@ -58,7 +58,8 @@ final class GdImageEngine implements ImageEngine
 
     public function supports(string $format): bool
     {
-        if (!extension_loaded('gd')) {
+        // A host may load GD but disable imagetypes() itself.
+        if (!function_exists('imagetypes')) {
             return false;
         }
 
@@ -112,6 +113,18 @@ final class GdImageEngine implements ImageEngine
         }
 
         $orientation = $info[2] === IMAGETYPE_JPEG ? ImageInfo::orientation($file->path()) : 1;
+
+        // The recipe was measured on the source as it was then; a source
+        // replaced since would be sampled out of bounds, or (now animated)
+        // flattened instead of passed through.
+        $displayed = $orientation >= 5 ? [$info[1], $info[0]] : [$info[0], $info[1]];
+
+        if ($displayed !== $transform->sourceSize() || ImageInfo::isAnimated($file->path())) {
+            throw new RuntimeException(sprintf(
+                '"%s" changed while it was being resized',
+                $file->filename(),
+            ));
+        }
         $region = $transform->region();
         $width = $transform->width();
         $height = $transform->height();

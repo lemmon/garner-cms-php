@@ -408,6 +408,7 @@ final class Application
         return $this->mediaPublisher ??= new MediaPublisher(
             publicPath: $this->projectPath('public'),
             quality: $this->mediaQuality(),
+            debug: $this->isDebug(),
         );
     }
 

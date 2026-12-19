@@ -66,6 +66,18 @@ final class CliTest extends TestCase
         self::assertStringContainsString('broken/+page.json', $tester->getDisplay());
     }
 
+    public function testValidateStillReportsWithABadMediaQuality(): void
+    {
+        $this->writeEntry('', ['created' => '2026-06-19']);
+        $app = new Application($this->root, $this->root, [
+            'app' => ['media' => ['quality' => ['wepb' => 80]]],
+        ]);
+
+        $tester = $this->runCommand(new ValidateCommand($app), ['--json' => true]);
+
+        self::assertStringContainsString('"image_formats"', $tester->getDisplay());
+    }
+
     public function testPageCreateScaffoldsEntry(): void
     {
         $tester = $this->runCommand(new CreatePageCommand($this->app()), [

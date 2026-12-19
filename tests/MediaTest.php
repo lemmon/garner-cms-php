@@ -6,6 +6,7 @@ namespace Garner\Tests;
 
 use Garner\Content\File;
 use Garner\Core\Application;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
 final class MediaTest extends TestCase
@@ -148,16 +149,18 @@ final class MediaTest extends TestCase
     public function testConfiguredQualityReachesTransforms(): void
     {
         $this->writeEntry('about', ['title' => 'About']);
-        $this->writeFile('routes/about/hero.png', ImageBytes::png(320, 180));
+        $this->writeFile('routes/about/hero.jpg', ImageBytes::jpeg(320, 180));
         $this->writeTemplates();
 
+        // Every lossy format set alike, since which one a JPEG source ends up
+        // in depends on the host's encoders (see ImageTransformTest for each).
         $app = new Application($this->root, $this->root, [
-            'app' => ['media' => ['quality' => ['webp' => 70]]],
+            'app' => ['media' => ['quality' => ['jpg' => 70, 'webp' => 70, 'avif' => 70]]],
         ]);
 
         self::assertSame(
             70,
-            $app->pages()->find('/about')?->file('hero.png')?->format('webp')->outputQuality(),
+            $app->pages()->find('/about')?->file('hero.jpg')?->format('avif')->outputQuality(),
         );
     }
 
@@ -500,6 +503,33 @@ final class MediaTest extends TestCase
 
         self::assertStringContainsString('src="/media/', $body);
         self::assertStringContainsString('alt="A cat"', $body);
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testTemplatesRenderResizedImagesAndSrcsets(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $image = imagecreatetruecolor(400, 200);
+        imagepng($image, $this->root . '/routes/about/photo.png');
+        $this->writeFile(
+            'routes/about/+template.twig',
+            "{% set photo = page.file('photo.png') %}"
+            . '<img src="{{ photo.resize(100).url }}" srcset="{{ photo.srcset([100, 800]) }}"'
+            . ' width="{{ photo.resize(100).width }}" height="{{ photo.resize(100).height }}">',
+        );
+
+        $body = $this->app()->publicSite()->respond('/about')->body();
+
+        self::assertMatchesRegularExpression('#src="/media/\w+/photo-100w\.png"#', $body);
+        preg_match('#src="([^"]+)"#', $body, $src);
+        $src += [1 => ''];
+        self::assertStringContainsString('width="100" height="50"', $body);
+        self::assertStringContainsString('photo-100w.png 100w, /media/', $body);
+        self::assertStringContainsString('/photo.png 400w"', $body);
+
+        $info = getimagesize($this->root . '/public' . $src[1]);
+        self::assertNotFalse($info);
+        self::assertSame([100, 50], [$info[0], $info[1]]);
     }
 
     private function app(): Application

@@ -216,6 +216,25 @@ final class GdImageEngineTest extends TestCase
         $this->engine->render($file->resize(20), $this->dir . '/missing/out.png');
     }
 
+    public function testASourceResizedSinceTheRecipeWasMadeIsRefused(): void
+    {
+        $recipe = $this->save('photo.png', $this->quadrants(400, 200), 'png')->resize(200);
+        $this->save('photo.png', $this->quadrants(100, 50), 'png');
+
+        $this->expectExceptionMessage('changed while it was being resized');
+        $this->engine->render($recipe, $this->dir . '/out.png');
+    }
+
+    public function testASourceAnimatedSinceTheRecipeWasMadeIsRefused(): void
+    {
+        file_put_contents($this->dir . '/moving.gif', ImageBytes::gif(1));
+        $recipe = new File($this->dir . '/moving.gif')->resize(1);
+        file_put_contents($this->dir . '/moving.gif', ImageBytes::gif(2));
+
+        $this->expectExceptionMessage('changed while it was being resized');
+        $this->engine->render($recipe->format('png'), $this->dir . '/out.png');
+    }
+
     public function testApngExtensionPassesThroughOrResizesAsPng(): void
     {
         file_put_contents($this->dir . '/moving.apng', ImageBytes::pngWith([

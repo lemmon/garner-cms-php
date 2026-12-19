@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Garner\Content;
 
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * A recipe for a derivative of a page-owned image: a resize, a crop, a new
@@ -120,6 +121,22 @@ final class ImageTransform
             $vector || $file->isAnimated(),
             $vector,
             $publisher,
+        );
+    }
+
+    /**
+     * Whether of() can make a recipe for the file: a raster format Garner
+     * writes, with dimensions it can read. SVG gives false; it has a recipe
+     * only when its dimensions are known.
+     *
+     * @internal
+     */
+    public static function canTransform(File $file): bool
+    {
+        return (
+            array_key_exists(self::sourceFormat($file), self::FORMATS)
+            && $file->width() !== null
+            && $file->height() !== null
         );
     }
 
@@ -248,6 +265,18 @@ final class ImageTransform
     /**
      * The file the recipe starts from.
      */
+    /**
+     * The source's displayed size the recipe was made from.
+     *
+     * @internal
+     *
+     * @return array{int, int}
+     */
+    public function sourceSize(): array
+    {
+        return [$this->sourceWidth, $this->sourceHeight];
+    }
+
     public function file(): File
     {
         return $this->source;
@@ -302,11 +331,109 @@ final class ImageTransform
     }
 
     /**
-     * The output format: the one asked for, or the source's own.
+     * The output format: the one asked for, or the source's own. When the host
+     * can't write the one asked for, the publisher's fallback (WebP, then the
+     * source's format), so the key, filename and MIME type name what is
+     * actually written.
      */
     public function outputFormat(): string
     {
-        return $this->format ?? self::sourceFormat($this->source);
+        $source = self::sourceFormat($this->source);
+        $format = $this->format ?? $source;
+
+        if ($this->passthrough || $this->publisher === null) {
+            return $format;
+        }
+
+        return $this->publisher->writableFormat($format, $source);
+    }
+
+    /**
+     * The derivative's public URL, generating it on first use. SVG and animated
+     * images give the original's URL.
+     */
+    public function url(): string
+    {
+        return $this->publisher()->transformUrl($this);
+    }
+
+    /**
+     * A `srcset` of this recipe at each width (`… 400w, … 800w`), keeping its
+     * crop, format and quality. Widths larger than the recipe's region are
+     * dropped, and the largest width it allows takes their place. SVG and
+     * animated images give the original's URL alone, and so does a recipe
+     * none of whose widths could be made (see MediaPublisher::transformUrl()).
+     *
+     * @param array<mixed> $widths
+     */
+    public function srcset(array $widths): string
+    {
+        if ($this->passthrough) {
+            return $this->url();
+        }
+
+        $candidates = $this->candidates($widths);
+
+        if ($candidates === []) {
+            return $this->publisher()->url($this->source);
+        }
+
+        return implode(', ', $candidates);
+    }
+
+    /**
+     * One `<source>` per format, best first: `type` (the MIME type), `format`
+     * and `srcset`, all at the same widths. Formats the host can't write are
+     * left out rather than falling back, and so is this recipe's own format,
+     * which the `<img>` already covers. SVG and animated images give none, so
+     * a template prints a plain `<img>` of the original.
+     *
+     * @param array<mixed> $widths
+     * @param array<mixed> $formats
+     * @return list<array{type: string, format: string, srcset: string}>
+     */
+    public function sources(array $widths, array $formats): array
+    {
+        if ($this->passthrough) {
+            return [];
+        }
+
+        $own = $this->outputFormat();
+        $sources = [];
+
+        foreach ($formats as $name) {
+            $format = self::normalizeFormat(is_string($name) ? $name : '');
+
+            if (!array_key_exists($format, self::FORMATS)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Unknown image format "%s"; use one of: %s',
+                    is_scalar($name) ? (string) $name : get_debug_type($name),
+                    implode(', ', array_keys(self::FORMATS)),
+                ));
+            }
+
+            if (
+                $format === $own
+                || array_key_exists($format, $sources)
+                || !$this->publisher?->supports($format)
+            ) {
+                continue;
+            }
+
+            $candidates = $this->format($format)->candidates($widths);
+
+            if ($candidates === []) {
+                continue;
+            }
+
+            $sources[$format] = [
+                'type' => self::FORMATS[$format],
+                'format' => $format,
+                'srcset' => implode(', ', $candidates),
+            ];
+        }
+
+        return array_values($sources);
     }
 
     public function mimeType(): string
@@ -383,6 +510,77 @@ final class ImageTransform
         };
 
         return $this->source->name() . $suffix . '.' . $this->outputFormat();
+    }
+
+    /**
+     * The `<url> <width>w` entries of a srcset, leaving out any derivative
+     * that couldn't be made, since the original's URL would claim a width it
+     * doesn't have.
+     *
+     * @param array<mixed> $widths
+     * @return list<string>
+     */
+    private function candidates(array $widths): array
+    {
+        $publisher = $this->publisher();
+        $variants = [];
+
+        // Smallest first, so a larger request for the same output width wins:
+        // an oversized one keeps the region at full scale, as resize() alone
+        // would, instead of shaving a pixel off a fractional crop.
+        foreach ($this->widths($widths) as $width) {
+            $variant = $this->resize($width);
+            $variants[$variant->width()] = $variant;
+        }
+
+        ksort($variants);
+        $candidates = [];
+
+        foreach ($variants as $width => $variant) {
+            $url = $publisher->derivativeUrl($variant);
+
+            if ($url !== null) {
+                $candidates[] = $url . ' ' . $width . 'w';
+            }
+        }
+
+        return $candidates;
+    }
+
+    private function publisher(): MediaPublisher
+    {
+        if ($this->publisher === null) {
+            throw new RuntimeException(sprintf(
+                'Cannot resolve a public URL for "%s" without a media publisher',
+                $this->source->path(),
+            ));
+        }
+
+        return $this->publisher;
+    }
+
+    /**
+     * The widths asked for a srcset: positive integers, smallest first.
+     *
+     * @param array<mixed> $widths
+     * @return list<int>
+     */
+    private function widths(array $widths): array
+    {
+        foreach ($widths as $width) {
+            if (!is_int($width) || $width < 1) {
+                throw new InvalidArgumentException(sprintf(
+                    'srcset widths must be positive integers, got %s',
+                    is_scalar($width) ? var_export($width, true) : get_debug_type($width),
+                ));
+            }
+        }
+
+        /** @var list<int> $widths */
+        $widths = array_values(array_unique($widths));
+        sort($widths);
+
+        return $widths;
     }
 
     /**

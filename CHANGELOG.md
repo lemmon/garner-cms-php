@@ -19,6 +19,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`file.alt()`** returns the sidecar's `alt`, or null when none is set. An
   empty `alt` stays an empty string, marking a decorative image.
   ([#36](https://github.com/lemmon/garner-cms-php/issues/36))
+- **Image transforms.** `file.resize(800)`, `crop(400, 400)`, `ratio(16, 9)`,
+  `format('webp')` and `quality(75)` chain into a recipe whose `url` writes
+  the derivative into `public/media/` the first time a template asks for it,
+  using GD. `width` and `height` are known without generating anything.
+  Images are never upscaled or distorted, EXIF orientation is applied, crops
+  centre on a sidecar `"focus": [x, y]`, and metadata is stripped. Default
+  qualities are configurable per format in `app.media.quality` (JPEG 82, WebP
+  80, AVIF 60).
+  ([#35](https://github.com/lemmon/garner-cms-php/issues/35))
+- **`srcset(widths)` and `sources(widths, formats)`** on any image or recipe.
+  `srcset` drops widths larger than the image; `sources` returns `type` and
+  `srcset` per extra format for a `<picture>`, leaving out formats the host
+  can't write. SVG and animated images pass through as the original.
+  ([#35](https://github.com/lemmon/garner-cms-php/issues/35))
+
+### Changed
+
+- **A format the host can't write falls back** to WebP, then the source
+  format, and is logged once. A derivative that can't be made (too little
+  memory, a corrupt file, no GD) is logged and the original is served, or
+  left out of a `srcset`; in debug mode it throws. One request spends at most
+  10 seconds resizing; later requests make the rest. `garner validate` lists
+  the formats this PHP can write.
+  ([#35](https://github.com/lemmon/garner-cms-php/issues/35))
 
 ## [0.12.0] - 2026-12-16
 

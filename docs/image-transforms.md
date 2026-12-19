@@ -1,9 +1,9 @@
 # Image transforms
 
-> Status: **in progress.** Steps 1 and 2 are implemented: the recipe
-> (`Garner\Content\ImageTransform`) and the GD engine that renders it
-> (`GdImageEngine`). Nothing calls the engine yet, so there is no `url()` on a
-> transform until step 3. It picks up open question O5 from
+> Status: **in progress.** Steps 1 to 3 are implemented: the recipe
+> (`Garner\Content\ImageTransform`), the GD engine that renders it
+> (`GdImageEngine`), and `url`, `srcset()` and `sources()` through
+> `MediaPublisher`. Docs and `llms.txt` are next. It picks up open question O5 from
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
@@ -39,8 +39,11 @@ original (decision 3 in `media-handling.md`).
 Costs, accepted for v1:
 
 - **The first render of an image-heavy page is slow,** since it makes every
-  derivative it names. Later renders find the files and skip the work. A warm-up
-  command could take that cost off visitors (open question Q6).
+  derivative it names. Later renders find the files and skip the work. One
+  request spends at most 10 seconds resizing (half of `max_execution_time`
+  when that is lower); past it, the rest are served as originals (or left out
+  of a `srcset`) and made by later requests, so the first view doesn't time
+  out. A warm-up command could take that cost off visitors (open question Q6).
 - **A page cache that skips PHP still misses files** (#31). That is true of
   originals today, so transforms don't make it worse. When #31 lands, the
   endpoint can rebuild derivatives too; see "Path to the endpoint".
@@ -76,9 +79,9 @@ changes the file it started from:
 <img src="{{ hero.resize(800).url }}"
      width="{{ hero.resize(800).width }}" height="{{ hero.resize(800).height }}">
 
-{# srcset helper: drops widths larger than the source. #}
+{# srcset helper: widths larger than the source become the source's own width. #}
 <img src="{{ hero.resize(800).url }}"
-     srcset="{{ hero.srcset([400, 800, 1600], 'webp') }}"
+     srcset="{{ hero.format('webp').srcset([400, 800, 1600]) }}"
      sizes="(min-width: 60rem) 50vw, 100vw">
 ```
 
@@ -125,7 +128,8 @@ widths. Two rules make this one chain instead of a separate API:
      width="{{ card.width }}" height="{{ card.height }}" alt="{{ card.alt }}">
 ```
 
-Widths larger than the crop allows are dropped, as for the original.
+Widths larger than the crop allows are dropped, as for the original, and the
+crop's full width takes their place.
 
 **Art direction** (a different crop per breakpoint) is the same thing with
 `<source media>`, one recipe per crop:
@@ -174,7 +178,13 @@ public/media/<key>/hero-400x400c.jpg
   (decision 4). Encoder output isn't stable across GD versions, so hashing the
   output would change URLs on a PHP upgrade with no content change. The
   invariant for derivatives becomes: a file at `/media/<key>/…` was made from
-  the source bytes and recipe that `<key>` names.
+  the source bytes and recipe that `<key>` names. The engine reads the source
+  again, so it checks the source still has the size the recipe was measured
+  on, and the publisher hashes it again after rendering; a source replaced
+  mid-request is dropped rather than published under a key that names other
+  bytes. (A source swapped and swapped back during one render would slip
+  through; rendering from a copied snapshot would close that, at the cost of
+  a copy per derivative.)
 - **The pipeline version** goes into the key so a fix to the resizer (better
   sharpening, an orientation fix) produces new URLs instead of
   serving stale derivatives forever under immutable cache headers.
@@ -330,8 +340,16 @@ writes the markup:
 2. ~~GD engine: decode, orient, resize, crop, encode; memory estimate; animated
    and SVG passthrough.~~ Done. All eight EXIF orientations checked against
    Chrome.
-3. Wire `url()` through the publisher with atomic writes; `srcset()` and
-   `sources()` helpers; Q1 fallback and the supported-formats check.
+3. ~~Wire `url()` through the publisher with atomic writes; `srcset()` and
+   `sources()` helpers; Q1 fallback and the supported-formats check.~~ Done.
+   A derivative that can't be made is logged and the original served (thrown
+   in debug mode). A `srcset` or `<source>` leaves it out instead, since the
+   original would claim a width or type it doesn't have. Each failure is
+   logged once per request and reason, so a host without GD logs one line,
+   not one per image. A failed crop serves the uncropped original while its
+   `width` and `height` still describe the crop, so crop images want
+   `object-fit: cover` or `height: auto` in CSS to keep their shape when that
+   happens. `garner validate` lists the writable formats.
 4. Docs, `llms.txt`, and a recipe for responsive images.
 5. Then #31 (endpoint plus recorded recipes) and #32 (garbage collection),
    which derivatives make more pressing.

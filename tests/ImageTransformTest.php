@@ -199,9 +199,10 @@ final class ImageTransformTest extends TestCase
     public function testConfiguredQualityOverridesTheDefault(): void
     {
         $this->png('hero.png', 320, 180);
-        $file = new File($this->dir . '/hero.png', new MediaPublisher($this->dir, quality: [
-            'webp' => 70,
-        ]));
+        $file = new File(
+            $this->dir . '/hero.png',
+            new MediaPublisher($this->dir, quality: ['webp' => 70], engine: new FakeImageEngine()),
+        );
 
         self::assertSame(70, $file->format('webp')->outputQuality());
         self::assertSame(60, $file->format('avif')->outputQuality());

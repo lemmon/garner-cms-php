@@ -118,8 +118,9 @@ final class File
 
     /**
      * The image's width in pixels as a browser displays it (EXIF rotation
-     * applied), read from the file itself, or null for anything that is not a
-     * raster image (SVG included). Use it for `<img width height>` instead of a
+     * applied), read from the file itself: an SVG's from its width and height or
+     * viewBox. Null when the file states no size (a fluid SVG, an unreadable
+     * image) or is not an image. Use it for `<img width height>` instead of a
      * number typed into the sidecar, which goes stale when the image is replaced.
      */
     public function width(): ?int

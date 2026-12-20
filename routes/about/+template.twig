@@ -5,7 +5,7 @@
         <h1>{{ page.title }}</h1>
         {% set logo = page.file('garner.svg') %}
         {% if logo %}
-            <img src="{{ logo.url }}" alt="{{ logo.get('alt') }}" width="320" height="120">
+            <img src="{{ logo.url }}" alt="{{ logo.alt }}" width="{{ logo.width }}" height="{{ logo.height }}">
         {% endif %}
         {{ content.main|markdown }}
         <p><a href="/">&larr; Home</a></p>

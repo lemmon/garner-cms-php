@@ -156,7 +156,8 @@ Agreed on 2026-12-19, as proposed:
 - **Q2 — A stale request:** an uncached `302` to the current original; a
   source that is gone is a `404`. Refined in review: the endpoint redirects
   only to an original a render has already published, for a changed source and
-  for a copy that can't be made alike.
+  for a copy that can't be made alike. Revised in #46: for a copy that can't be
+  made from an unchanged source, the endpoint publishes the original itself.
 - **Q3 — Cleanup:** a standalone `media:clean`, not part of `reindex`.
 - **Q4 — Unrecorded copies:** `media:clean` removes them. Revised in review:
   they stay unless `--unrecorded` is passed, because cached HTML may still

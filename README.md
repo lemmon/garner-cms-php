@@ -1390,7 +1390,9 @@ generator), `index.mode`, `rendering.default_template`, `twig.*`,
 `cache.path` (where the disposable application cache keeps its SQLite file),
 `store.path` (where the key-value store keeps its SQLite file — see
 Key-value store above), `media.quality` (encoder quality per format for
-resized images — see Resized and converted images above), and
+resized images — see Resized and converted images above), `media.generate`
+(`request`, the default, makes resized copies when the browser first asks for
+them; `render` makes them while the page renders), and
 `csrf.check_origin` (on by default: cross-site form POSTs — mismatched
 `Origin` / `Sec-Fetch-Site` — answer 403; JSON APIs and header-less
 non-browser clients are unaffected).

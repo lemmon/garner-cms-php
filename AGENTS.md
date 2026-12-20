@@ -26,6 +26,16 @@ link to it on its own line, e.g.
 `([#42](https://github.com/lemmon/garner-cms-php/issues/42))`. This applies to the
 changelog only, not to GitHub release notes.
 
+## Commit footers
+
+Link each commit to the GitHub issues it works on, with a footer that says
+whether it finishes them:
+
+- `Closes #N` when the commit completes the issue, so GitHub closes it on push.
+  That includes the last of several commits on one issue.
+- `Refs #N` when the commit is one step of several and the issue stays open.
+- One commit can do both, e.g. `Closes #46` with `Refs #31` on the next line.
+
 ## Composer constraints
 
 Dependencies are constrained to major versions only (`^8`). One deliberate

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `app.media.generate` to `render` for the previous behaviour, on a host where
   missing files under `/media/` can't reach Garner.
   ([#46](https://github.com/lemmon/garner-cms-php/issues/46))
+- **lemmon/validator 0.20.** Garner's own use is unaffected, but 0.20 changes
+  coercion, `pipe()` and default error messages. A site whose actions build
+  their own schemas should check its
+  [changelog](https://github.com/lemmon/validator-php/blob/main/CHANGELOG.md)
+  before updating.
 
 ## [0.13.0] - 2026-12-19
 

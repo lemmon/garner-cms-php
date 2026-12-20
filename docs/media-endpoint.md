@@ -5,7 +5,12 @@
 > ([#31](https://github.com/lemmon/garner-cms-php/issues/31)), and cleanup of
 > stale copies ([#32](https://github.com/lemmon/garner-cms-php/issues/32)).
 > `MediaRecords`, `MediaEndpoint`, `MediaCleaner` and `media:clean`. The
-> decisions below were agreed on 2026-12-19.
+> decisions below were agreed on 2026-12-19. Since
+> [#46](https://github.com/lemmon/garner-cms-php/issues/46) the endpoint is
+> also where derivatives are normally made: a render records them and the
+> endpoint makes each on its first request (see
+> [`image-transforms.md`](image-transforms.md), "Revised: made on first
+> request").
 
 ## The problem
 
@@ -73,14 +78,19 @@ already do. Garner handles it before custom routes and pages:
    the recorded hash: make the copy (publish or render), write it into
    `public/media/` as a render would, and serve it with the one-year immutable
    cache header. Later requests are served by the web server directly.
-3. The source changed, or the copy can't be made (another pipeline version, a
-   format the host no longer writes, a failed render): an uncached `302` to
-   the source's current original if a render has already published that, here
-   or on a server sharing the records, otherwise `404`. A source that is gone:
-   `404`. The endpoint never publishes bytes no render asked for: replacing a
-   public file with a private one doesn't expose it, and a crop that can't be
-   remade doesn't publish the uncropped original. A recorded original is copied
-   again only if its bytes still hash to its key.
+3. A derivative that can't be made from an unchanged source (another pipeline
+   version, a format the host no longer writes, a failed render): the original
+   is published, if its bytes still hash to the recorded source hash, and
+   answered with an uncached `302`, the way a render falls back to it. In debug
+   mode a failed render throws (a 500). Revised in #46: this used to redirect
+   only to an original a render had already published, so a crop that couldn't
+   be remade never published the uncropped original.
+4. The source changed: an uncached `302` to the source's current original if a
+   render has already published that, here or on a server sharing the records,
+   otherwise `404`. A source that is gone: `404`. The endpoint never publishes
+   bytes no render asked for: replacing a public file with a private one
+   doesn't expose it. A recorded original is copied again only if its bytes
+   still hash to its key.
 
 A copy can have several records, one per source path: the same file in two
 pages, or a page that moved. A render that finds a copy already made records

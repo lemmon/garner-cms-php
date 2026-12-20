@@ -6,8 +6,10 @@ namespace Garner\Tests;
 
 use Garner\Content\File;
 use Garner\Core\Application;
+use Garner\Core\Request;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use UnexpectedValueException;
 
 final class MediaTest extends TestCase
 {
@@ -518,7 +520,8 @@ final class MediaTest extends TestCase
             . ' width="{{ photo.resize(100).width }}" height="{{ photo.resize(100).height }}">',
         );
 
-        $body = $this->app()->publicSite()->respond('/about')->body();
+        $app = $this->app();
+        $body = $app->publicSite()->respond('/about')->body();
 
         self::assertMatchesRegularExpression('#src="/media/\w+/photo-100w\.png"#', $body);
         preg_match('#src="([^"]+)"#', $body, $src);
@@ -527,17 +530,57 @@ final class MediaTest extends TestCase
         self::assertStringContainsString('photo-100w.png 100w, /media/', $body);
         self::assertStringContainsString('/photo.png 400w"', $body);
 
-        $info = getimagesize($this->root . '/public' . $src[1]);
+        // Made when the browser first asks for it, not while the page renders.
+        $path = $this->root . '/public' . $src[1];
+        self::assertFileDoesNotExist($path);
+        $response = $app->mediaEndpoint()->respond($src[1], Request::create($src[1]));
+        self::assertSame(200, $response?->getStatusCode());
+
+        $info = getimagesize($path);
         self::assertNotFalse($info);
         self::assertSame([100, 50], [$info[0], $info[1]]);
     }
 
-    private function app(): Application
+    #[RequiresPhpExtension('gd')]
+    public function testRenderModeMakesResizedImagesWhileThePageRenders(): void
+    {
+        $this->writeEntry('about', ['title' => 'About']);
+        $image = imagecreatetruecolor(400, 200);
+        imagepng($image, $this->root . '/routes/about/photo.png');
+        $this->writeFile(
+            'routes/about/+template.twig',
+            "<img src=\"{{ page.file('photo.png').resize(100).url }}\">",
+        );
+
+        $body = $this
+            ->app(['media' => ['generate' => 'render']])
+            ->publicSite()
+            ->respond('/about')
+            ->body();
+
+        preg_match('#src="([^"]+)"#', $body, $src);
+        $info = getimagesize($this->root . '/public' . ($src[1] ?? ''));
+        self::assertNotFalse($info);
+        self::assertSame([100, 50], [$info[0], $info[1]]);
+    }
+
+    public function testAnUnknownGenerateModeFailsLoudly(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('"app.media.generate" must be "request" or "render"');
+
+        $this->app(['media' => ['generate' => 'later']])->mediaPublisher();
+    }
+
+    /**
+     * @param array<string, mixed> $config Over the test site's `app` config.
+     */
+    private function app(array $config = []): Application
     {
         $this->writeTemplates();
 
         return new Application($this->root, $this->root, [
-            'app' => ['debug' => true, 'name' => 'Test Site'],
+            'app' => ['debug' => true, 'name' => 'Test Site', ...$config],
         ]);
     }
 

@@ -359,9 +359,11 @@ returns a new recipe; the file itself is unchanged:
   image; never rely on `crop()` or stripped metadata to hide it.
 - `width` and `height` are computed without making anything. Always print them
   on `<img>` (the recipe's own, so a crop reports the crop's shape).
-- `url` (and each width in `srcset()`) writes the copy to `public/media/` on
-  first render, and records how to make it again. Name a few widths per image, not dozens: the first render of a
-  page makes every copy it names.
+- `url` (and each width in `srcset()`) records how to make the copy; the
+  browser's first request for it makes it in `public/media/`, so a page never
+  waits on resizing. Name a few widths per image, not dozens: each one is a
+  file. Sites on a host that can't hand missing `/media/` files to Garner set
+  `app.media.generate` to `render`, which makes copies while the page renders.
 - For AVIF, use `<picture>` with `sources(widths, ['avif', 'webp'])`, which
   returns `type` and `srcset` per format and leaves out formats the host can't
   write. Don't hand-write `<source type="image/avif">`: on a host without AVIF
@@ -373,8 +375,8 @@ returns a new recipe; the file itself is unchanged:
 - Crops centre on the sidecar's `"focus": [x, y]` (fractions, 0 to 1) when set.
   Add one when a crop cuts off the subject; don't add it otherwise.
 - Resizing needs PHP's GD extension. `vendor/bin/garner validate` lists the
-  formats the host can write. A failure logs once and serves the original (it
-  throws in debug mode).
+  formats the host can write. A failure logs once and redirects the image
+  request to the original (a 500 in debug mode, so the broken image shows).
 
 The site's own static files in `public/` (build output such as
 `public/assets/main.css`, fonts, icons) are not page files. Link every one of

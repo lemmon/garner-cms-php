@@ -10,6 +10,9 @@
 > [`media-handling.md`](media-handling.md)
 > ([#35](https://github.com/lemmon/garner-cms-php/issues/35)). The decisions
 > below are settled; the API sketch is still open to change while building.
+> The core decision was revised once records and the endpoint existed: copies
+> are now made on first request by default (see "Revised: made on first
+> request").
 
 Resized and re-encoded copies of page-owned images: a 800px WebP of a 6000px
 JPEG, a square crop for a card, a `srcset` for a hero. Long overdue: every
@@ -57,6 +60,42 @@ and generates the thumbnail when its URL is first requested; Glide-based
 systems such as Statamic generate from URL parameters, optionally signed.
 Render-time generation is the closest fit for Garner today because it reuses the
 publishing path it already has, and it leaves the job-file route open (below).
+
+## Revised: made on first request
+
+Agreed on 2026-12-20
+([#46](https://github.com/lemmon/garner-cms-php/issues/46)). Rendering every
+derivative before the HTML ships turned out to be the cost that mattered: on an
+image-heavy site in local development, every changed image or recipe meant a
+slow page. Once step 5 gave every copy a record and an endpoint that makes a
+recorded copy on request, the job-file approach costs nothing extra, so it is
+now the default (`app.media.generate: 'request'`):
+
+- `url`, `srcset()` and `sources()` record a missing derivative and return its
+  URL without rendering. The browser's request misses on disk, the endpoint
+  makes the file and serves it immutable, and the web server serves it from
+  then on. The record is still the gate: only recipes a render named are made.
+- `'render'` keeps the behaviour above, render budget included, for hosts
+  where missing files under `/media/` can't reach PHP. Recipes that can't be
+  recorded (a file outside `routes/`, a records file that can't be written)
+  are also made at render time, since the endpoint couldn't make them.
+- Originals are still published at render time: that's a file copy.
+- A derivative that can't be made from an unchanged source falls back to the
+  original, as at render time: the endpoint publishes it and answers with an
+  uncached `302`. In debug mode the endpoint throws instead (a 500), so the
+  broken image is visible. A `srcset` can no longer leave out a width that
+  fails; its request redirects to the original.
+- With one `php -S` worker, `garner serve` makes images one request at a time,
+  but the page is already shown, and lazy images are only made when they come
+  into view. More workers are
+  [#47](https://github.com/lemmon/garner-cms-php/issues/47); making every
+  image ahead of time is
+  [#48](https://github.com/lemmon/garner-cms-php/issues/48).
+
+For reference, Kirby makes a missing thumbnail the same way, and on a failure
+lets the error through (keeping the job, so each request tries again) rather
+than serving the original. Garner keeps its render-time choice of serving the
+original, and keeps the error visible in debug mode instead.
 
 ## API sketch
 

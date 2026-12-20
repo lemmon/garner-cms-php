@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Resized images are made when the browser first asks for them,** not while
+  the page renders, so an image-heavy page no longer waits on resizing. `url`,
+  `srcset()` and `sources()` record the recipe and return the URL, and the
+  media endpoint makes the copy on its first request. A copy that can't be
+  made redirects to the original (a 500 in debug mode). Set
+  `app.media.generate` to `render` for the previous behaviour, on a host where
+  missing files under `/media/` can't reach Garner.
+  ([#46](https://github.com/lemmon/garner-cms-php/issues/46))
+
 ## [0.13.0] - 2026-12-19
 
 ### Added

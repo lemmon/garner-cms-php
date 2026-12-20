@@ -47,6 +47,7 @@ final class MediaEndpoint
         }
 
         [$key, $filename] = $copy;
+        $originals = [];
         $fallbacks = [];
 
         foreach ($this->records->find($key, $filename) as $record) {
@@ -63,22 +64,32 @@ final class MediaEndpoint
                 continue;
             }
 
-            if ($unchanged) {
-                $this->remake($source, $key, $filename, $record['recipe']);
+            // Checked on disk: a copy that can't be made leaves no file.
+            if ($unchanged && $this->remake($source, $key, $filename, $record['recipe'])) {
+                return $this->serve($request, $key, $filename, $source);
             }
 
-            // Checked on disk: a derivative that can't be made yet (the render
-            // budget, a failed render) leaves no file.
-            if ($unchanged && is_file($this->publisher->mediaPath($key, $filename))) {
-                return $this->serve($request, $key, $filename, $source);
+            if ($unchanged && $record['recipe'] !== null) {
+                $originals[] = [$source, $record['source_hash']];
             }
 
             $fallbacks[] = $source;
         }
 
-        // A changed source, or a copy that can't be made (another pipeline
-        // version, a format the host no longer writes, a failed render),
-        // redirects only to an original some render already published: the
+        // Only once no record could make the copy: a derivative that can't be
+        // made from an unchanged source (another pipeline version, a format the
+        // host no longer writes, a failed render) falls back to the original,
+        // as a render does, since the render that recorded it asked for an
+        // image of exactly these bytes.
+        foreach ($originals as [$source, $hash]) {
+            $original = $this->publisher->fallbackUrl($source, $hash);
+
+            if ($original !== null) {
+                return StaticAssets::redirect($original);
+            }
+        }
+
+        // Otherwise only to an original some render already published: the
         // endpoint never publishes bytes no template asked for.
         foreach ($fallbacks as $source) {
             $published = $this->publishedOriginal($source);
@@ -124,13 +135,15 @@ final class MediaEndpoint
     }
 
     /**
-     * Make the copy from an unchanged source's record. Nothing is made when
-     * the record no longer describes it: another pipeline version, a format
-     * the host can no longer write, or a source that changed meanwhile.
+     * Make the copy from an unchanged source's record, and report whether it
+     * is on disk afterwards. Nothing is made when the record no longer
+     * describes it: another pipeline version, a format the host can no longer
+     * write, or a source that changed meanwhile. A failed render throws in
+     * debug mode, so the image request shows why.
      *
      * @param array<string, mixed>|null $recipe
      */
-    private function remake(File $source, string $key, string $filename, ?array $recipe): void
+    private function remake(File $source, string $key, string $filename, ?array $recipe): bool
     {
         if ($recipe === null) {
             // Copied only if the bytes still hash to the key, so a file
@@ -139,18 +152,15 @@ final class MediaEndpoint
                 $this->publisher->republish($source, $key);
             }
 
-            return;
+            return is_file($this->publisher->mediaPath($key, $filename));
         }
 
         $transform = ImageTransform::fromRecipe($source, $this->publisher, $recipe);
 
-        if (
-            $transform !== null
-            && $transform->key() === $key
-            && $transform->filename() === $filename
-        ) {
-            $this->publisher->derivativeUrl($transform);
-        }
+        return $transform !== null
+        && $transform->key() === $key
+        && $transform->filename() === $filename
+        && $this->publisher->make($transform);
     }
 
     private function type(string $filename, File $source): string

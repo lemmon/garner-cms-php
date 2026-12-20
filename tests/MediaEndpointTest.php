@@ -13,6 +13,7 @@ use Garner\Core\Request;
 use Garner\Render\MediaEndpoint;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -186,20 +187,132 @@ final class MediaEndpointTest extends TestCase
         self::assertSame(200, $this->respond($url)?->getStatusCode());
     }
 
-    public function testACopyThatCanNoLongerBeMadeRedirectsOnlyToAPublishedOriginal(): void
+    public function testADerivativeThatCanNoLongerBeMadeFallsBackToItsOriginal(): void
     {
         $hero = $this->png('hero.png', 1200, 600);
         $url = $hero->format('avif')->url();
         new Filesystem()->remove($this->dir . '/public/media');
         $this->engine->formats = ['png', 'webp'];
 
-        // No template published the original, so the endpoint doesn't either.
-        self::assertNull($this->respond($url));
-        self::assertDirectoryDoesNotExist($this->dir . '/public/media');
+        $response = $this->respond($url);
 
-        $original = $hero->url();
-        self::assertSame($original, $this->respond($url)?->headers->get('Location'));
+        // Built without $hero->url(), which would publish and record it itself.
+        $original = '/media/' . $hero->hash() . '/hero.png';
+        self::assertSame(302, $response?->getStatusCode());
+        self::assertSame($original, $response->headers->get('Location'));
+        self::assertNotSame(
+            'immutable, max-age=31536000, public',
+            $response->headers->get('Cache-Control'),
+        );
+        self::assertFileExists($this->dir . '/public' . $original);
         self::assertFileDoesNotExist($this->dir . '/public' . $url);
+        self::assertNotSame([], $this->records->find($hero->hash(), 'hero.png'));
+    }
+
+    public function testASourceDeletedWhileItIsResizedIsNotFound(): void
+    {
+        $url = $this->png('hero.png', 1200, 600, defer: true)->resize(800)->url();
+        $this->engine->beforeRender = function (): void {
+            unlink($this->dir . '/routes/about/hero.png');
+        };
+
+        self::assertNull($this->respond($url));
+    }
+
+    public function testEveryRecordedSourceIsTriedBeforeFallingBack(): void
+    {
+        $hero = $this->png('hero.png', 1200, 600, defer: true);
+        mkdir($this->dir . '/routes/team');
+        copy($this->dir . '/routes/about/hero.png', $this->dir . '/routes/team/hero.png');
+        $team = new File($this->dir . '/routes/team/hero.png', $this->publisher(defer: true));
+        $url = $hero->resize(800)->url();
+        $team->resize(800)->url();
+        $hero->url();
+        $replaced = false;
+        $this->engine->beforeRender = function () use (&$replaced): void {
+            if (!$replaced) {
+                $replaced = true;
+                file_put_contents(
+                    $this->dir . '/routes/about/hero.png',
+                    ImageBytes::png(1000, 600),
+                );
+            }
+        };
+
+        self::assertSame(200, $this->respond($url)?->getStatusCode());
+        self::assertFileExists($this->dir . '/public' . $url);
+    }
+
+    public function testADeferredDerivativeIsRecordedNotMade(): void
+    {
+        $hero = $this->png('hero.png', 1200, 600, defer: true);
+        $resized = $hero->resize(800);
+
+        $url = $resized->url();
+        $srcset = $hero->srcset([400, 800]);
+
+        self::assertSame([], $this->engine->rendered);
+        self::assertFileDoesNotExist($this->dir . '/public' . $url);
+        self::assertStringContainsString($url . ' 800w', $srcset);
+        self::assertNotSame([], $this->records->find($resized->key(), 'hero-800w.png'));
+
+        $response = $this->respond($url);
+
+        self::assertInstanceOf(BinaryFileResponse::class, $response);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertFileExists($this->dir . '/public' . $url);
+        self::assertSame(['hero-800w.png'], $this->engine->rendered);
+    }
+
+    public function testADeferredDerivativeThatFailsRedirectsToItsOriginal(): void
+    {
+        $hero = $this->png('hero.png', 1200, 600, defer: true);
+        $url = $hero->resize(800)->url();
+        $this->engine->failure = new RuntimeException('undecodable');
+
+        $response = $this->respond($url);
+
+        self::assertSame(302, $response?->getStatusCode());
+        $original = (string) $response->headers->get('Location');
+        self::assertStringEndsWith('/' . $hero->hash() . '/hero.png', $original);
+        self::assertFileEquals(
+            $this->dir . '/routes/about/hero.png',
+            $this->dir . '/public' . $original,
+        );
+        self::assertSame([], glob($this->dir . '/public/media/*/hero-800w.png'));
+    }
+
+    public function testADeferredDerivativeThatFailsThrowsInDebugMode(): void
+    {
+        $url = $this->png('hero.png', 1200, 600, defer: true)->resize(800)->url();
+        $this->engine->failure = new RuntimeException('undecodable');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('undecodable');
+
+        $this->respond($url, debug: true);
+    }
+
+    public function testADeferredDerivativeOfAChangedSourceIsNotFound(): void
+    {
+        $url = $this->png('hero.png', 1200, 600, defer: true)->resize(800)->url();
+        file_put_contents($this->dir . '/routes/about/hero.png', ImageBytes::png(1000, 600));
+
+        self::assertNull($this->respond($url));
+        self::assertSame([], $this->engine->rendered);
+        self::assertDirectoryDoesNotExist($this->dir . '/public/media');
+    }
+
+    public function testADerivativeThatCannotBeRecordedIsMadeWhileRendering(): void
+    {
+        mkdir($this->dir . '/elsewhere');
+        file_put_contents($this->dir . '/elsewhere/hero.png', ImageBytes::png(1200, 600));
+        $hero = new File($this->dir . '/elsewhere/hero.png', $this->publisher(defer: true));
+
+        $url = $hero->resize(800)->url();
+
+        self::assertFileExists($this->dir . '/public' . $url);
+        self::assertSame(['hero-800w.png'], $this->engine->rendered);
     }
 
     public function testASourceReplacedDuringARebuildIsNotPublished(): void
@@ -252,6 +365,7 @@ final class MediaEndpointTest extends TestCase
                 $log[] = $message;
             },
             records: $this->records,
+            defer: true,
         );
         file_put_contents($this->dir . '/routes/about/hero.png', ImageBytes::png(1200, 600));
         $hero = new File($this->dir . '/routes/about/hero.png', $publisher);
@@ -262,6 +376,7 @@ final class MediaEndpointTest extends TestCase
 
         self::assertCount(1, $log);
         self::assertStringContainsString('no more copies are recorded on this request', $log[0]);
+        // Without records the endpoint couldn't make them, so they are made now.
         self::assertCount(2, $this->engine->rendered);
     }
 
@@ -540,31 +655,36 @@ final class MediaEndpointTest extends TestCase
         self::assertFileExists($this->dir . '/public' . $readable);
     }
 
-    private function respond(string $path, string $method = 'GET'): ?Response
+    private function respond(string $path, string $method = 'GET', bool $debug = false): ?Response
     {
         return new MediaEndpoint(
-            $this->publisher(),
+            $this->publisher(debug: $debug),
             $this->records,
         )->respond($path, Request::create($path, $method));
     }
 
-    private function png(string $name, int $width, int $height): File
+    private function png(string $name, int $width, int $height, bool $defer = false): File
     {
         file_put_contents($this->dir . '/routes/about/' . $name, ImageBytes::png($width, $height));
 
-        return new File($this->dir . '/routes/about/' . $name, $this->publisher());
+        return new File($this->dir . '/routes/about/' . $name, $this->publisher(defer: $defer));
     }
 
     /**
      * @param bool $log Without a logging closure the publisher can be serialized.
      */
-    private function publisher(bool $log = true): MediaPublisher
-    {
+    private function publisher(
+        bool $log = true,
+        bool $defer = false,
+        bool $debug = false,
+    ): MediaPublisher {
         return new MediaPublisher(
             publicPath: $this->dir . '/public',
             engine: $this->engine,
+            debug: $debug,
             log: $log ? static function (): void {} : null,
             records: $this->records,
+            defer: $defer,
         );
     }
 }

@@ -76,6 +76,18 @@ final class MediaRecords
     }
 
     /**
+     * Whether a copy of $source can be recorded, and so made again by the
+     * media endpoint: only a page asset under `routes/`, which the endpoint
+     * finds again from its recorded path.
+     */
+    public function canRecord(File $source): bool
+    {
+        $relative = $this->relativePath($source->path());
+
+        return $relative !== null && $this->source($relative) !== null;
+    }
+
+    /**
      * Whether `<key>/<filename>` is recorded for $source (or $source has no
      * route-relative path to record), so a render that finds the copy already
      * made writes a record only for a new source.

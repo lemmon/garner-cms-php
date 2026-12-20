@@ -304,10 +304,12 @@ However the template chains it, a recipe is made in one step from the original, 
 from an earlier copy, so `photo.crop(1600, 900).resize(800)` and `photo.crop(800, 450)`
 are the same file.
 
-`width` and `height` are worked out from the recipe without making anything. `url`
-writes the copy to `public/media/<key>/team-800w.webp` the first time a template asks
-for it; after that the file is already there and the web server serves it directly,
-under the same one-year cache headers as other media (see below). The key changes
+`width` and `height` are worked out from the recipe without making anything, and so is
+`url`: it returns `/media/<key>/team-800w.webp` and records how to make that file. The
+browser's first request for it finds no file, so the web server hands it to Garner,
+which makes the copy, writes it to `public/media/` and serves it. After that the web
+server serves the file directly, under the same one-year cache headers as other media
+(see below). The key changes
 whenever the image, the recipe or the quality setting does, so a replaced photo gets
 new URLs. Old copies stay behind until `media:clean` removes them (see Missing and
 stale media below).
@@ -317,15 +319,24 @@ What to expect:
 - **It needs PHP's GD extension.** `vendor/bin/garner validate` lists the formats the
   host can write. A format it can't write falls back to WebP, then to the source's
   format, and is logged once.
-- **The first render of an image-heavy page is slow,** since it makes every copy the
-  page names. Once a request has spent 10 seconds resizing (half of
-  `max_execution_time` when that is lower), it starts no more copies: the rest are
-  served as originals and made by later requests. That keeps a page of many images
-  from timing out; one very large image can still take longer on its own.
+- **The page never waits on resizing.** Each copy is made by its own first request,
+  so a large photo's first view can take a second, and only images the browser
+  actually loads (mind `loading="lazy"`) are made at all. This needs the web server to
+  hand missing files under `/media/` to Garner, as it does for pages (see Missing and
+  stale media).
+- **Or make copies while the page renders.** Set `'generate' => 'render'` under
+  `media` in `config/app.php` for a host where missing files can't reach Garner. The
+  first render of an image-heavy page is then slow, since it makes every copy the page
+  names. Once a request has spent 10 seconds resizing (half of `max_execution_time`
+  when that is lower), it starts no more copies: the rest are served as originals and
+  made by later requests. That keeps a page of many images from timing out; one very
+  large image can still take longer on its own.
 - **A copy that can't be made doesn't break the page.** Too little memory, pixel data
   GD can't decode or a host without GD logs the reason once and serves the original
-  instead; in debug mode it throws. A `srcset` or `<source>` leaves that width out
-  instead, since the original would claim a width it doesn't have. An image whose
+  instead: the image request gets an uncached redirect to it. In debug mode it's a
+  500 instead, so the broken image shows, and opening its URL shows why. When copies
+  are made while rendering, a `srcset` or `<source>` leaves that width out, since the
+  original would claim a width it doesn't have. An image whose
   size can't be read at all (a truncated or misnamed file, an SVG with neither
   `width`/`height` nor a `viewBox`) is different: a recipe can't know its `width`
   and `height`, so starting one throws. Fix the file. Recipes also start only from
@@ -424,23 +435,25 @@ design behind transforms.
 
 ### Missing and stale media
 
-Copies are made while a page renders, so HTML served without a render can link a copy
-that isn't on this disk: a page cache or CDN serving the HTML after `public/media/`
-was cleared, a new release directory that starts with an empty one, or another server
-behind a load balancer. Garner makes those again on request. Each copy made is
-recorded in `storage/media.sqlite` (the source's path, its content hash, and the
-recipe), and a request for a missing `/media/…` file that the web server hands to
-Garner is made from its record and served with the same one-year cache header.
+Each copy a render links is recorded in `storage/media.sqlite` (the source's path, its
+content hash, and the recipe), and a request for a missing `/media/…` file that the
+web server hands to Garner is made from its record and served with the same one-year
+cache header. That is how resized copies are made in the first place, and it also
+covers HTML served without a render that links a copy this disk lacks: a page cache
+or CDN serving the HTML after `public/media/` was cleared, a new release directory
+that starts with an empty one, or another server behind a load balancer.
 
 - **Only recorded copies are made.** A URL no render produced is a 404, so the
   endpoint can't be used to make arbitrary sizes, and it never publishes a file no
   template called `url()` on.
-- **A changed or deleted source** can't give back the old copy, and neither can a
-  copy that can no longer be made (a Garner update that changes resizing, a format
-  this host can't write). Those get an uncached redirect to the file's current
-  original once a render has published that, so the page still shows an image;
-  until then, and for a deleted source, it's a 404. The endpoint never publishes
-  bytes no render asked for.
+- **A copy that can't be made** from an unchanged source (a Garner update that
+  changes resizing, a format this host can't write, a failed resize) gets an
+  uncached redirect to the original, which is published if it isn't yet, as a render
+  would have done.
+- **A changed or deleted source** can't give back the old copy. A changed one gets an
+  uncached redirect to the file's current original once a render has published that,
+  so the page still shows an image; until then, and for a deleted source, it's a 404.
+  The endpoint never publishes bytes no render asked for.
 - **A file that moves keeps its URLs.** The next render of its new page records the
   new location (and remakes any copy `media:clean` removed in between, since until
   then the old path counts as gone).

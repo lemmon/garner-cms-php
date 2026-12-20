@@ -87,6 +87,12 @@ return [
         'extensions' => [],
     ],
     'media' => [
+        // When resized and converted images are made. 'request': when the
+        // browser first asks for one, so a page never waits on resizing (the
+        // web server must hand misses under /media/ to Garner, as it does for
+        // pages). 'render': while the page that names it renders, for hosts
+        // where it can't.
+        'generate' => 'request',
         // Encoder quality (1–100) for resized and converted images when a
         // template doesn't call quality(). PNG and GIF are lossless and have
         // none. Changing a value gives the affected images new URLs.

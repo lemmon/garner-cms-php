@@ -416,7 +416,27 @@ final class Application
             quality: $this->mediaQuality(),
             debug: $this->isDebug(),
             records: $this->mediaRecords(),
+            defer: $this->mediaGenerate() === 'request',
         );
+    }
+
+    /**
+     * When resized and converted images are made, from `app.media.generate`:
+     * `request` (when the browser first asks for one, through the media
+     * endpoint) or `render` (while the page that names it renders).
+     */
+    private function mediaGenerate(): string
+    {
+        $mode = $this->config()->string('app.media.generate', 'request');
+
+        if (!in_array($mode, ['request', 'render'], true)) {
+            throw new UnexpectedValueException(sprintf(
+                'Config "app.media.generate" must be "request" or "render", got "%s"',
+                $mode,
+            ));
+        }
+
+        return $mode;
     }
 
     /**

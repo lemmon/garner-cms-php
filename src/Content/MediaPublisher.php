@@ -15,6 +15,12 @@ use Throwable;
  * file is materialised into `public/media/<hash>/<filename>` the first time its
  * URL is requested; the web server then serves it directly.
  *
+ * Derivatives (resized or converted images) are made in one of two ways. By
+ * default the render only records the recipe and returns the URL, and the media
+ * endpoint makes the file when the browser first asks for it, so a page never
+ * waits on resizing. With `defer` off, or when a recipe can't be recorded, the
+ * render makes it on the spot, as originals always are.
+ *
  * The path embeds a short content hash, which makes the URL immutable and
  * cache-bustable: editing the file changes the hash, so the URL changes too. The
  * published file is a copied snapshot (not a symlink to the live source), so a hash
@@ -83,6 +89,8 @@ final class MediaPublisher
 
     private ?MediaRecords $records = null;
 
+    private bool $defer = false;
+
     /**
      * Set after a record can't be written, so a locked or broken records file
      * costs one busy timeout per request, not one per image.
@@ -109,6 +117,9 @@ final class MediaPublisher
      *     RENDER_BUDGET.
      * @param MediaRecords|null $records Where each copy made is recorded, so
      *     the media endpoint can make it again; nothing is recorded without.
+     * @param bool $defer Leave a missing derivative to the media endpoint, which
+     *     makes it when its URL is first requested, instead of making it while
+     *     the page renders. Needs $records; see `app.media.generate`.
      */
     public function __construct(
         private readonly string $publicPath,
@@ -119,12 +130,14 @@ final class MediaPublisher
         ?Closure $log = null,
         ?float $renderBudget = null,
         ?MediaRecords $records = null,
+        bool $defer = false,
     ) {
         $this->engine = $engine;
         $this->debug = $debug;
         $this->log = $log;
         $this->renderBudget = $renderBudget;
         $this->records = $records;
+        $this->defer = $defer;
     }
 
     /**
@@ -237,11 +250,12 @@ final class MediaPublisher
     }
 
     /**
-     * Generate a derivative (idempotently) and return its public URL. SVG and
-     * animated images publish the original. When the derivative can't be made
-     * (too little memory, undecodable pixel data, no GD), the failure is logged and
-     * the original's URL is returned, so one image can't break a page; in debug
-     * mode it throws instead.
+     * A derivative's public URL. SVG and animated images publish the original.
+     * A missing derivative is recorded for the media endpoint to make on first
+     * request, or, with `defer` off or no way to record it, made now. When it
+     * can't be made now (too little memory, undecodable pixel data, no GD), the
+     * failure is logged and the original's URL is returned, so one image can't
+     * break a page; in debug mode it throws instead.
      *
      * @internal Reached through ImageTransform::url(): a recipe resolves its
      *     format and quality against the publisher of the file it came from.
@@ -252,9 +266,10 @@ final class MediaPublisher
     }
 
     /**
-     * Like transformUrl(), but null when the derivative can't be made, so a
+     * Like transformUrl(), but null when the derivative can't be made now, so a
      * srcset or `<source>` can leave it out instead of listing the original
-     * under a width or type it doesn't have.
+     * under a width or type it doesn't have. A deferred derivative's URL is
+     * always returned: whether it can be made is known only when it's requested.
      *
      * @internal
      */
@@ -267,45 +282,125 @@ final class MediaPublisher
         $key = $transform->key();
         $filename = $transform->filename();
         $target = $this->mediaPath($key, $filename);
-        $made = !is_file($target);
 
-        if ($made) {
-            if ($this->renderSeconds > $this->renderBudget()) {
-                $this->logOnce('budget', sprintf(
-                    'Garner: spent %.1fs resizing images on this request; serving originals until a later request makes the rest',
-                    $this->renderSeconds,
-                ));
+        if (is_file($target)) {
+            $this->record($key, $filename, $transform->file(), $transform, false);
 
-                return null;
-            }
-
-            $started = microtime(true);
-
-            try {
-                $this->render($transform, $target);
-            } catch (Throwable $e) {
-                if ($this->debug) {
-                    throw $e;
-                }
-
-                // Once per reason, so a host without GD logs one line per
-                // request rather than one per image and width.
-                $this->logOnce('failure:' . $e->getMessage(), sprintf(
-                    'Garner: cannot make %s from "%s", serving the original: %s',
-                    $filename,
-                    $transform->file()->path(),
-                    $e->getMessage(),
-                ));
-
-                return null;
-            } finally {
-                $this->renderSeconds += microtime(true) - $started;
-            }
+            return $this->mediaUrl($key, $filename);
         }
 
-        $this->record($key, $filename, $transform->file(), $transform, $made);
+        // Recorded once: a later render finds the record and writes nothing.
+        if (
+            $this->defers($transform->file())
+            && $this->record($key, $filename, $transform->file(), $transform, false)
+        ) {
+            return $this->mediaUrl($key, $filename);
+        }
+
+        if (!$this->renderWithinBudget($transform, $target)) {
+            return null;
+        }
+
+        $this->record($key, $filename, $transform->file(), $transform, true);
 
         return $this->mediaUrl($key, $filename);
+    }
+
+    /**
+     * Make a recorded derivative now, whatever `defer` says, and report whether
+     * it is on disk afterwards. A failure is logged (thrown in debug mode).
+     *
+     * @internal For the media endpoint, which has already found its record.
+     */
+    public function make(ImageTransform $transform): bool
+    {
+        $target = $this->mediaPath($transform->key(), $transform->filename());
+
+        return is_file($target) || $this->renderWithinBudget($transform, $target);
+    }
+
+    /**
+     * Publish and record the original of a derivative that can't be made, but
+     * only if its bytes still hash to $hash, the source hash the derivative's
+     * record names; return its URL, or null when nothing was published.
+     *
+     * @internal For the media endpoint: a render that deferred a derivative
+     *     would have served this original had the derivative failed then.
+     */
+    public function fallbackUrl(File $file, string $hash): ?string
+    {
+        // Deleted since its record was checked (perhaps mid-render): no
+        // fallback, rather than copy()'s warning turned into a 500.
+        if (!is_file($file->path())) {
+            return null;
+        }
+
+        $filename = $file->filename();
+        $this->republish($file, $hash);
+
+        if (!is_file($this->mediaPath($hash, $filename))) {
+            return null;
+        }
+
+        $this->record($hash, $filename, $file, null, false);
+
+        return $this->mediaUrl($hash, $filename);
+    }
+
+    /**
+     * Whether a missing derivative of $source is left to the media endpoint:
+     * only when it can be recorded, since the endpoint makes nothing else.
+     */
+    private function defers(File $source): bool
+    {
+        return (
+            $this->defer
+            && $this->records !== null
+            && !$this->recordsFailed
+            && $this->records->canRecord($source)
+        );
+    }
+
+    /**
+     * Render a derivative now unless this request has spent its render budget.
+     * Returns whether it was made; a failure is logged once per reason (thrown
+     * in debug mode).
+     */
+    private function renderWithinBudget(ImageTransform $transform, string $target): bool
+    {
+        if ($this->renderSeconds > $this->renderBudget()) {
+            $this->logOnce('budget', sprintf(
+                'Garner: spent %.1fs resizing images on this request; serving originals until a later request makes the rest',
+                $this->renderSeconds,
+            ));
+
+            return false;
+        }
+
+        $started = microtime(true);
+
+        try {
+            $this->render($transform, $target);
+        } catch (Throwable $e) {
+            if ($this->debug) {
+                throw $e;
+            }
+
+            // Once per reason, so a host without GD logs one line per
+            // request rather than one per image and width.
+            $this->logOnce('failure:' . $e->getMessage(), sprintf(
+                'Garner: cannot make %s from "%s", serving the original: %s',
+                $transform->filename(),
+                $transform->file()->path(),
+                $e->getMessage(),
+            ));
+
+            return false;
+        } finally {
+            $this->renderSeconds += microtime(true) - $started;
+        }
+
+        return true;
     }
 
     /**
@@ -404,7 +499,10 @@ final class MediaPublisher
      * the copy, so it is logged (thrown in debug mode) rather than failing the
      * image.
      *
-     * @param bool $made Whether this request made the copy, rather than finding it.
+     * @param bool $made Whether this request made the copy, rather than finding
+     *     it (or deferring it).
+     * @return bool Whether the copy has a record for this source now (always
+     *     true for a source that can't be recorded).
      */
     private function record(
         string $key,
@@ -412,14 +510,14 @@ final class MediaPublisher
         File $source,
         ?ImageTransform $transform,
         bool $made,
-    ): void {
+    ): bool {
         if ($this->records === null || $this->recordsFailed) {
-            return;
+            return false;
         }
 
         try {
             if (!$made && $this->records->has($key, $filename, $source)) {
-                return;
+                return true;
             }
 
             // An original's key is the hash of the bytes it was copied from.
@@ -430,6 +528,8 @@ final class MediaPublisher
                 $transform?->recipe(),
                 $transform === null ? $key : $source->hash(),
             );
+
+            return true;
         } catch (Throwable $e) {
             if ($this->debug) {
                 throw $e;
@@ -441,6 +541,8 @@ final class MediaPublisher
                 $filename,
                 $e->getMessage(),
             ));
+
+            return false;
         }
     }
 

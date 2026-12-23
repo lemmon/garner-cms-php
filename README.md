@@ -791,6 +791,20 @@ moving a page never breaks the link:
 {% if author %}<a href="{{ author.url }}">{{ author.title }}</a>{% endif %}
 ```
 
+Move a page from the shell rather than with `mv`:
+
+```sh
+vendor/bin/garner page:move pricing products/pricing [--dry-run] [--json]
+```
+
+Everything beneath the page moves with it, and the index is rebuilt. The command
+lists every route that changes and refuses a new route that already exists, or a
+page folder that contains relative symbolic links. A page without its own `id`
+takes its directory's name, so renaming that directory changes the id; the command
+says so when it happens. It also says when pages become hidden or public because
+they move beneath a draft or out from under one. It doesn't update links written
+as paths or redirect the old routes.
+
 How you _store_ a reference (a `+page.json` field, a value in a content file) is up
 to you — Garner only resolves the id to its current page.
 

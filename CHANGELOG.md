@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`RenderedResponse::lines()`** sends plain text with one entry per line, for
   endpoints like `robots.txt` and `sitemap.txt`.
   ([#18](https://github.com/lemmon/garner-cms-php/issues/18))
+- **`garner page:move <from> <to>`** moves a page and everything beneath it to a
+  new route and rebuilds the index. It refuses a route that is already taken,
+  lists every route that changes, and says when a page without its own `id` gets
+  a new one from its directory name, or when a draft ancestor hides or reveals
+  pages. Supports `--dry-run` and `--json`.
+  ([#25](https://github.com/lemmon/garner-cms-php/issues/25))
 
 ## [0.14.0] - 2026-12-20
 

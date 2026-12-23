@@ -28,6 +28,11 @@ Added later, outside this proposal: `serve`
 `--preview-drafts` option
 ([#22](https://github.com/lemmon/garner-cms-php/issues/22)).
 
+`page:move` ([#25](https://github.com/lemmon/garner-cms-php/issues/25)) shipped on
+2026-12-23 and settled the questions it shares with `page:copy` and `page:delete`:
+they take routes, not ids, and rebuild the index inline. It records no redirect,
+because core has no redirect facility.
+
 Notes on how they behave are in the README, `llms.txt`, and `CHANGELOG.md`. One
 decision worth keeping here: `page:draft` and `page:publish` rebuild the index
 inline and synchronously. The original reason, a `dir:mtime`-only fingerprint
@@ -38,9 +43,8 @@ requests never rescan.
 
 ## Tracked in issues
 
-- Page mutations, sharing the route-vs-id and inline-reindex questions:
+- The remaining page mutations:
   [#24](https://github.com/lemmon/garner-cms-php/issues/24)
-  - `page:move` — [#25](https://github.com/lemmon/garner-cms-php/issues/25)
   - `page:copy` — [#26](https://github.com/lemmon/garner-cms-php/issues/26)
   - `page:delete` — [#27](https://github.com/lemmon/garner-cms-php/issues/27)
 - `store:export` / `store:import` —

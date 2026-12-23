@@ -305,6 +305,47 @@ final class ContentIndex
     }
 
     /**
+     * Every indexed route with its id and visibility, hidden pages and endpoints included, in
+     * path order. For commands that change the tree and must account for all of
+     * it, unlike the listings above.
+     *
+     * @return list<array{path: string, id: string, draft: bool, hidden: bool, endpoint: bool}>
+     */
+    public function routes(): array
+    {
+        $this->ensureFresh();
+
+        $pdo = $this->reader();
+
+        if ($pdo === null) {
+            return [];
+        }
+
+        $statement = $pdo->prepare(
+            'SELECT path, id, draft, hidden, endpoint FROM pages ORDER BY path',
+        );
+        $statement->execute();
+
+        $rows = [];
+
+        foreach ($statement->fetchAll() as $row) {
+            if (!$this->hasStringFields($row, 'path', 'id')) {
+                continue;
+            }
+
+            $rows[] = [
+                'path' => $row['path'],
+                'id' => $row['id'],
+                'draft' => (bool) ($row['draft'] ?? false),
+                'hidden' => (bool) ($row['hidden'] ?? false),
+                'endpoint' => (bool) ($row['endpoint'] ?? false),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
      * SQL fragment excluding hidden pages, unless $drafts opts back in. Shared by
      * every lookup that takes $drafts, so the conditions can't drift apart.
      */

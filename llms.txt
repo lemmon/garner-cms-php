@@ -245,6 +245,20 @@ what it resolves to. If the argument happens to match both a route and a
 different page's id, it fails and asks for `--route`/`--id` rather than
 guessing.
 
+Move a page with `page:move`, not `mv`:
+
+```sh
+vendor/bin/garner page:move pricing products/pricing [--dry-run] [--json]
+```
+
+Give the full new route. Everything beneath the page moves too, and the index is
+rebuilt, so no `reindex` is needed. Check the output: a page without its own `id`
+takes its directory's name, so a rename changes its id (`idChange` in the JSON),
+and moving beneath a draft, or out from under one, hides or publishes pages
+(`hidden` and `wasHidden` on each route).
+Links written as paths are not updated and old routes are not redirected; fix the
+links yourself.
+
 ## Draft Previews
 
 Toggle a page's own `draft` flag from the shell rather than hand-editing

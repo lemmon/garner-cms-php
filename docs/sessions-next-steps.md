@@ -44,7 +44,7 @@ implementation: no Redis or other new dependency.
   that loads pending flash data saves the session and renews the cookie (the
   aging write below), even on a read-only page.
 - **The cookie rides `RenderedResponse::withCookie()`**, attached by
-  `Application::attachSessionCookie()`, called from both `Router::emit()` and
+  `Application::attachSessionCookie()`, called from both `Router::respond()` and
   `ErrorHandler::emit()`. It was first wired into the router alone; review
   caught that a request that touched the session and then threw would lose its
   writes (a flashed message would resurface). On the error path the call is

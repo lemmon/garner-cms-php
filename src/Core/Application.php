@@ -280,7 +280,7 @@ final class Application
     /**
      * Persist the session (if this request touched it) and attach its cookie
      * to $response. The single seam session state reaches the response
-     * through — called by both response emitters, Router::emit() and
+     * through — called by both ends of a request, Router::respond() and
      * ErrorHandler::emit(), so session changes survive even when the request
      * ends in an error page. A request that never touched the session
      * (sessionIfStarted() is null) gets no cookie at all, keeping plain

@@ -39,7 +39,7 @@ final class Request
      * raw request body (e.g. a JSON payload).
      *
      * @param array<string, mixed> $server
-     * @param array<string, mixed> $parameters
+     * @param array<array-key, mixed> $parameters
      * @param array<string, mixed> $cookies
      * @param array<string, mixed> $files
      */

@@ -21,7 +21,7 @@ use InvalidArgumentException;
  * after exactly one request. A page whose visitor has no session stays
  * exactly as stateless and cache-friendly as today.
  * Application::attachSessionCookie() calls save() once per request — from
- * Router::emit() or ErrorHandler::emit(), whichever ends the request — to
+ * Router::respond() or ErrorHandler::emit(), whichever ends the request — to
  * persist changes and learn the cookie value (if any) to attach to the
  * response.
  */

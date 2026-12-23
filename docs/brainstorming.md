@@ -401,8 +401,8 @@ parameters, and join idiom.
 ### 2026-07-24 — Every app rebuilds the same two test-support classes
 
 A client app's offline HTTP suite rests on an `AppFactory` and a
-`BrowserSession` with nothing app-specific in them. The highest-leverage item
-in this log. [#15](https://github.com/lemmon/garner-cms-php/issues/15).
+`BrowserSession` with nothing app-specific in them. Implemented on 2026-12-21 as
+`Garner\Testing`. [#15](https://github.com/lemmon/garner-cms-php/issues/15).
 
 ### 2026-07-24 — config() returns mixed, so every read is a cast
 

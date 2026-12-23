@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A test harness for sites, `Garner\Testing`.** `AppFactory` boots a site from
+  its own routes, code and config, with `storage/` and `runtime/` in a temporary
+  directory and `MAILER_DSN` set to `null://null`. `BrowserSession` sends it
+  requests as one visitor, carrying cookies and sessions from one to the next,
+  through the same steps as a live request. No server or browser, and no
+  dependency on a test framework.
+  ([#15](https://github.com/lemmon/garner-cms-php/issues/15))
+- **`$app->config()->all()`** returns the whole merged configuration.
+  ([#15](https://github.com/lemmon/garner-cms-php/issues/15))
+
 ## [0.14.0] - 2026-12-20
 
 ### Changed

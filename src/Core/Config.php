@@ -25,6 +25,16 @@ final class Config
         private readonly array $values = [],
     ) {}
 
+    /**
+     * Every value, one top-level key per config file.
+     *
+     * @return array<string, mixed>
+     */
+    public function all(): array
+    {
+        return $this->values;
+    }
+
     public function get(string $key, mixed $default = null): mixed
     {
         $value = $this->values;

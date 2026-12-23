@@ -11,10 +11,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Application::attachSessionCookie() is the single seam session state
- * reaches the response through — both emitters delegate to it
- * (Router::emit() for regular responses, ErrorHandler::emit() for error
- * pages, each of which calls exit() and is therefore proven by delegation
- * rather than invoked here).
+ * reaches the response through: Router::respond() calls it for regular
+ * responses, ErrorHandler::emit() for error pages (that one calls exit(), so
+ * it is proven by delegation rather than invoked here).
  */
 final class ApplicationSessionCookieTest extends TestCase
 {

@@ -1451,6 +1451,75 @@ One rule across the API: **`url()` means absolute URL, `path()` means route path
 `rel=canonical` as-is. `page.path` is the bare route path (`/about`): the page's
 routing identity, independent of where the site is hosted.
 
+## Testing a site
+
+`Garner\Testing` runs a site's real routes from its test suite, with no server and
+no browser. It works with PHPUnit or any other test framework:
+
+```sh
+composer require --dev phpunit/phpunit
+```
+
+```php
+<?php
+
+use Garner\Testing\AppFactory;
+use Garner\Testing\BrowserSession;
+use PHPUnit\Framework\TestCase;
+
+final class SubscribeTest extends TestCase
+{
+    public function testSubscribing(): void
+    {
+        $apps = AppFactory::forProject(dirname(__DIR__));
+        $browser = new BrowserSession($apps);
+
+        $response = $browser->post('/subscribe', ['email' => 'ada@example.test']);
+
+        self::assertSame(303, $response->status());
+
+        $page = $browser->get((string) $response->location());
+
+        self::assertStringContainsString('Subscribed!', $page->body());
+        self::assertSame(1, $apps->create()->store()->count('email:'));
+    }
+}
+```
+
+**`AppFactory::forProject($path, config: [...], env: [...])`** boots the site from
+its own `routes/`, `app/`, `config/` and `.env`.
+
+- `storage/` and `runtime/` point at a temporary directory, new for each factory,
+  so tests never touch the site's real sessions and store. Published images still
+  go to `public/media/`.
+- `APP_ENV` is `test`, so `.env.test` is read and `.env.local` is not.
+- `MAILER_DSN` is `null://null`, which makes Symfony Mailer send nothing. **If the
+  site sends mail or calls an API through any other setting, switch that off
+  yourself** with `config` or `env`. A fake key assigned to `$_ENV` in a test
+  bootstrap doesn't last: the factory reads `.env` again.
+- `config` is merged over the site's own, keyed by file:
+  `['app' => ['url' => 'https://example.test']]`. A list replaces the whole
+  list, and `[]` empties a list or section.
+- `create()` returns an `Application`, for reading what a request stored.
+
+**`BrowserSession`** is one visitor. Cookies carry over between its requests, so
+sessions and flash messages work as they do live. Use a second one for a second
+visitor.
+
+- `get($uri)`, `post($uri, $form, $files)` and `request($method, $uri, ...)` return
+  the `RenderedResponse`. `$files` maps field names to file paths and uploads a
+  copy of each. For a JSON body, pass `request()` a `body` and a `Content-Type`
+  header.
+- `session()` reads the visitor's session, such as a one-time code to submit next.
+- Redirects are returned, not followed.
+- An exception the site doesn't catch, PHP warnings included, reaches the test
+  instead of the error page.
+
+Every request loads the site's PHP files again in the same process. **Use closures
+in `app/routes.php`, `app/twig.php`, controllers and actions, not declared
+functions:** a `function helper() {}` there is a fatal error on the second request.
+Put shared functions in a class in `app/src/`.
+
 ## Development
 
 To work on Garner itself, clone this repository. It includes a small demo site

@@ -630,6 +630,27 @@ composer analyze
 composer lint
 ```
 
+To test a site's routes and forms, use `Garner\Testing` instead of writing your own
+support classes or starting a server:
+
+```php
+$apps = Garner\Testing\AppFactory::forProject(dirname(__DIR__));
+$browser = new Garner\Testing\BrowserSession($apps);
+$response = $browser->post('/subscribe', ['email' => 'ada@example.test']);
+$page = $browser->get((string) $response->location()); // redirects aren't followed
+$apps->create()->store()->count('email:');             // what the request stored
+```
+
+Cookies and sessions carry over between one `BrowserSession`'s requests, and
+`$browser->session()` reads the session. `storage/` and `runtime/` are temporary,
+so real data is safe. `MAILER_DSN` is set to `null://null`; when the site sends
+mail or calls an API through any other setting, turn that off with
+`forProject()`'s `config:` or `env:` before running a test (not by assigning to
+`$_ENV`, which `.env` overrides again). Each request loads
+`app/routes.php`, `app/twig.php`, controllers and actions again, so a named
+function declared in one is a fatal error on the second request: use closures, or
+a class in `app/src/`.
+
 Run the local server with `vendor/bin/garner serve`. It stays in the foreground,
 so run it in the background and read the URL it prints: the default is
 `http://localhost:8000`, but a taken port moves it to the next free one. Pass

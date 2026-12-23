@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Garner\Tests;
 
 use Garner\Render\RenderedResponse;
+use Illuminate\Support\Collection;
 use PHPUnit\Framework\TestCase;
 
 final class RenderedResponseTest extends TestCase
@@ -45,6 +46,24 @@ final class RenderedResponseTest extends TestCase
         self::assertStringStartsWith('first=a', $cookies[0]);
         self::assertStringStartsWith('second=b', $cookies[1]);
         self::assertStringContainsString('secure', $cookies[1]);
+    }
+
+    public function testLinesEndsEveryLineWithANewline(): void
+    {
+        $response = RenderedResponse::lines(['User-agent: *', '', 'Allow: /']);
+
+        self::assertSame("User-agent: *\n\nAllow: /\n", $response->body());
+        self::assertSame('text/plain; charset=utf-8', $response->contentType());
+        self::assertSame(200, $response->status());
+    }
+
+    public function testLinesTakesACollectionAndAStatus(): void
+    {
+        $response = RenderedResponse::lines(new Collection(['Gone']), 410);
+
+        self::assertSame("Gone\n", $response->body());
+        self::assertSame(410, $response->status());
+        self::assertSame('', RenderedResponse::lines([])->body());
     }
 
     public function testRedirectCarriesLocationAlongsideExtraHeaders(): void

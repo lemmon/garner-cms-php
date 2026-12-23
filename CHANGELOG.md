@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#15](https://github.com/lemmon/garner-cms-php/issues/15))
 - **`$app->config()->all()`** returns the whole merged configuration.
   ([#15](https://github.com/lemmon/garner-cms-php/issues/15))
+- **`RenderedResponse::lines()`** sends plain text with one entry per line, for
+  endpoints like `robots.txt` and `sitemap.txt`.
+  ([#18](https://github.com/lemmon/garner-cms-php/issues/18))
 
 ## [0.14.0] - 2026-12-20
 

@@ -69,6 +69,23 @@ final class RenderedResponse
     }
 
     /**
+     * A plain-text response with one entry per line, each ended with a
+     * newline: `robots.txt`, `sitemap.txt`, `humans.txt`.
+     *
+     * @param iterable<string> $lines
+     */
+    public static function lines(iterable $lines, int $status = 200): self
+    {
+        $body = '';
+
+        foreach ($lines as $line) {
+            $body .= $line . "\n";
+        }
+
+        return self::text($body, $status);
+    }
+
+    /**
      * A permanent redirect to a URL or path. 308 preserves the request method
      * across the redirect (301 lets clients replay a POST as a GET).
      */

@@ -395,7 +395,10 @@ when the file changes.
 ### 2026-07-23 — Plain-text endpoints are more ceremony than payload
 
 Three `robots.txt`-style endpoints repeat the same header, unused positional
-parameters, and join idiom.
+parameters, and join idiom. Implemented on 2026-12-23 as
+`RenderedResponse::lines()`. Binding controller parameters by name or type was
+left out: it would make the calling contract implicit, and a controller can
+already omit trailing parameters and types.
 [#18](https://github.com/lemmon/garner-cms-php/issues/18).
 
 ### 2026-07-24 — Every app rebuilds the same two test-support classes

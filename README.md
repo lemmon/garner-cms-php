@@ -586,6 +586,22 @@ return static fn($page, $site, $app) => RenderedResponse::json(['ok' => true])
     ->withCookie('seen', '1');
 ```
 
+`RenderedResponse::lines()` sends plain text with one entry per line, for files
+like `robots.txt` and `sitemap.txt`. A controller can leave out the parameters it
+doesn't use from the end of the list, and the types are optional:
+
+```php
+<?php // routes/robots.txt/+controller.php
+
+use Garner\Render\RenderedResponse;
+
+return static fn($page, $site) => RenderedResponse::lines([
+    'User-agent: *',
+    'Allow: /',
+    'Sitemap: ' . $site->url('/sitemap.txt'),
+]);
+```
+
 ## Drafts and visibility
 
 Garner has exactly one publication flag in core: `draft`. A draft and everything

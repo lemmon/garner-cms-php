@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Garner\Cli;
 
-use Garner\Content\EntryFile;
 use Garner\Content\InvalidEntryException;
 use Garner\Content\PageMeta;
 use Garner\Core\Application;
@@ -28,6 +27,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 final class PageDraftCommand extends Command
 {
+    use FindsPageEntry;
     use WritesCliError;
 
     public function __construct(
@@ -52,26 +52,12 @@ final class PageDraftCommand extends Command
         }
 
         $route = implode('/', $segments);
-        $dir = $route === ''
-            ? $this->app->projectPath('routes')
-            : $this->app->projectPath('routes') . '/' . $route;
-        $entry = EntryFile::find($dir);
+        $routesPath = $this->app->projectPath('routes');
+        $entry = $this->findPageEntry($routesPath, $route);
 
         if ($entry === null) {
-            return $this->fail($output, $json, sprintf('No page exists at "/%s".', $route));
+            return $this->fail($output, $json, $this->noPageMessage($routesPath, $route));
         }
-
-        // On a case-insensitive filesystem, a typed route like "Blog" locates
-        // this file fine, but the route reported back should reflect the real
-        // on-disk directory spelling — see PagePreviewCommand::realSegments()
-        // for the same reasoning.
-        $canonicalSegments = $this->realSegments($this->app->projectPath('routes'), $segments);
-
-        if ($canonicalSegments === null) {
-            return $this->fail($output, $json, sprintf('No page exists at "/%s".', $route));
-        }
-
-        $route = implode('/', $canonicalSegments);
 
         if (!str_ends_with($entry, '.json')) {
             return $this->fail(
@@ -216,63 +202,6 @@ final class PageDraftCommand extends Command
         } finally {
             restore_error_handler();
         }
-    }
-
-    /**
-     * Walks $segments from $root, replacing each with its real on-disk
-     * spelling. Null if a segment genuinely isn't there (defensive —
-     * EntryFile::find() already confirmed the full path resolves before this
-     * runs). Empty $segments (home) returns [] immediately.
-     *
-     * @param list<string> $segments
-     *
-     * @return list<string>|null
-     */
-    private function realSegments(string $root, array $segments): ?array
-    {
-        $dir = $root;
-        $real = [];
-
-        foreach ($segments as $segment) {
-            $entries = scandir($dir);
-
-            if ($entries === false) {
-                return null;
-            }
-
-            $match = null;
-
-            foreach ($entries as $entry) {
-                if ($entry !== $segment) {
-                    continue;
-                }
-
-                $match = $entry;
-
-                break;
-            }
-
-            if ($match === null) {
-                foreach ($entries as $entry) {
-                    if (strcasecmp($entry, $segment) !== 0) {
-                        continue;
-                    }
-
-                    $match = $entry;
-
-                    break;
-                }
-            }
-
-            if ($match === null) {
-                return null;
-            }
-
-            $real[] = $match;
-            $dir .= '/' . $match;
-        }
-
-        return $real;
     }
 
     /**

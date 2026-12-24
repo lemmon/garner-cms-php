@@ -28,6 +28,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pages. Supports `--dry-run` and `--json`.
   ([#25](https://github.com/lemmon/garner-cms-php/issues/25))
 
+### Changed
+
+- **Names match by exact case on every platform,** as they do on Linux, so a
+  wrong-case name fails in development and not after a deploy. Until now macOS
+  and Windows found the file anyway. This covers the `template` field (for the
+  template and its controller), Twig's `extends` and `include`, `asset()`,
+  files served by `garner serve`, and the route given to `page:draft`,
+  `page:publish` and `page:preview`. Those commands and `page:move` suggest the
+  right spelling, and `page:create` refuses a route that would land in an
+  existing directory of a different case. A site that works on Linux is
+  unaffected.
+- **`garner validate` reports a `template` whose case differs from its file's,**
+  either the template's or the controller's. Such a page renders with the
+  default template or without its controller's data.
+
 ## [0.14.0] - 2026-12-20
 
 ### Changed

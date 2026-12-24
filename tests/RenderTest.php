@@ -862,6 +862,49 @@ final class RenderTest extends TestCase
         );
     }
 
+    public function testTemplateFieldMatchesItsFileByExactCase(): void
+    {
+        $this->writeFile('app/templates/article.twig', 'Article template');
+        $this->writeFile('app/templates/default.twig', 'Default template');
+        $this->writeEntry('right', ['template' => 'article']);
+        $this->writeEntry('wrong', ['template' => 'Article']);
+        $site = $this->app()->publicSite();
+
+        self::assertSame('Article template', $site->respond('/right')->body());
+        self::assertSame('Default template', $site->respond('/wrong')->body());
+    }
+
+    public function testTemplateFieldMatchesItsControllerByExactCase(): void
+    {
+        $this->writeFile('app/templates/default.twig', '{{ from|default("no controller") }}');
+        $this->writeFile(
+            'app/controllers/article.php',
+            "<?php return static fn(): array => ['from' => 'controller'];",
+        );
+        $this->writeEntry('right', ['template' => 'article']);
+        $this->writeEntry('wrong', ['template' => 'Article']);
+        $site = $this->app()->publicSite();
+
+        self::assertSame('controller', $site->respond('/right')->body());
+        self::assertSame('no controller', $site->respond('/wrong')->body());
+    }
+
+    public function testTemplateReferencesMatchByExactCase(): void
+    {
+        $this->writeEntry('about', []);
+        $this->writeFile('app/templates/partials/nav.twig', 'Nav');
+        $this->writeFile(
+            'routes/about/+template.twig',
+            "{{ include('partials/nav.twig') }} {{ include('partials/Nav.twig', ignore_missing: true) }}|"
+            . "{{ include('Partials/nav.twig') }}",
+        );
+
+        $this->expectException(\Twig\Error\LoaderError::class);
+        $this->expectExceptionMessage('Unable to find template "Partials/nav.twig"');
+
+        $this->app()->publicSite()->respond('/about');
+    }
+
     public function testTemplateFallsBackToDefaultWhenAbsent(): void
     {
         $this->writeEntry('', ['template' => 'home', 'created' => '2026-06-19', 'title' => 'Home']);

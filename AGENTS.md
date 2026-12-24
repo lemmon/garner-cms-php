@@ -36,6 +36,18 @@ whether it finishes them:
 - `Refs #N` when the commit is one step of several and the issue stays open.
 - One commit can do both, e.g. `Closes #46` with `Refs #31` on the next line.
 
+## Names match by exact case
+
+Production is Linux, where `Blog` and `blog` are different names; macOS and Windows
+usually treat them as one. Garner follows Linux on every platform, so a mistake shows
+up in development and not after a deploy. Routes, `page.file()`, templates and static
+files all match by exact case.
+
+- Don't trust `is_file()` or `is_dir()` alone for a name a site author typed. Use
+  `Garner\Support\ExactCase`.
+- Where it helps, name the right spelling in the error. Don't correct it silently.
+- Tests must expect the same result on every filesystem.
+
 ## Composer constraints
 
 Dependencies are constrained to major versions only (`^8`). One deliberate

@@ -6,6 +6,8 @@ namespace Garner\Tests;
 
 use Garner\Cli\PageDraftCommand;
 use Garner\Cli\PageListCommand;
+use Garner\Cli\PageMoveCommand;
+use Garner\Cli\PagePreviewCommand;
 use Garner\Cli\PagePublishCommand;
 use Garner\Core\Application;
 use PHPUnit\Framework\TestCase;
@@ -177,14 +179,30 @@ final class PageDraftPublishCommandTest extends TestCase
         self::assertStringContainsString('99999999999999999999', $raw);
     }
 
-    public function testDraftResolvesTheRouteRegardlessOfTypedCase(): void
+    /**
+     * The same answer on every filesystem, including those that ignore case.
+     */
+    public function testARouteInTheWrongCaseIsRefusedWithItsSpelling(): void
     {
         $this->writeEntry('Blog/Hello', ['title' => 'Hello']);
+        $app = $this->app();
 
-        $tester = $this->runCommand(new PageDraftCommand($this->app()), ['route' => 'blog/hello']);
+        foreach ([
+            [new PageDraftCommand($app), ['route' => 'blog/hello']],
+            [new PagePublishCommand($app), ['route' => 'blog/hello']],
+            [new PagePreviewCommand($app), ['route' => 'blog/hello', '--set' => 'letmein']],
+            [new PageMoveCommand($app), ['from' => 'blog/hello', 'to' => 'news']],
+        ] as [$command, $input]) {
+            $tester = $this->runCommand($command, $input);
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertStringContainsString('/Blog/Hello is now a draft.', $tester->getDisplay());
+            self::assertSame(Command::FAILURE, $tester->getStatusCode());
+            self::assertStringContainsString(
+                'No page exists at "/blog/hello". Did you mean "/Blog/Hello"?',
+                $tester->getDisplay(),
+            );
+        }
+
+        self::assertSame(['title' => 'Hello'], $this->readEntry('Blog/Hello'));
     }
 
     // page:publish

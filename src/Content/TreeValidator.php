@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Garner\Content;
 
+use Garner\Support\ExactCase;
 use RuntimeException;
 
 /**
@@ -15,6 +16,8 @@ final class TreeValidator
 {
     public function __construct(
         private readonly string $contentPath,
+        private readonly ?string $templatesPath = null,
+        private readonly ?string $controllersPath = null,
     ) {}
 
     /**
@@ -115,7 +118,61 @@ final class TreeValidator
 
         $seenIds[$id] ??= $relative;
 
+        $this->checkTemplateCase($dir, $entry, PageMeta::template($meta), $issues);
         $this->checkContentCollisions($dir, $entry, $issues);
+    }
+
+    /**
+     * The `template` field names a shared template and a controller. A name that
+     * differs from its file only by case doesn't find it; one with no file at
+     * all is allowed. Co-located files win over the field.
+     *
+     * @param list<ValidationIssue> $issues
+     */
+    private function checkTemplateCase(
+        string $dir,
+        string $entry,
+        ?string $template,
+        array &$issues,
+    ): void {
+        if ($template === null) {
+            return;
+        }
+
+        if (EntryFile::siblingFile($dir, '+template.twig') === null) {
+            $this->checkCase($entry, $template, $this->templatesPath, '.twig', $issues);
+        }
+
+        if (EntryFile::controllerFile($dir) === null) {
+            $this->checkCase($entry, $template, $this->controllersPath, '.php', $issues);
+        }
+    }
+
+    /**
+     * @param list<ValidationIssue> $issues
+     */
+    private function checkCase(
+        string $entry,
+        string $template,
+        ?string $path,
+        string $extension,
+        array &$issues,
+    ): void {
+        if ($path === null) {
+            return;
+        }
+
+        $file = $template . $extension;
+        $spelling = ExactCase::spelling($path, $file);
+
+        if ($spelling === null || ExactCase::matches($path, $file)) {
+            return;
+        }
+
+        $issues[] = new ValidationIssue(
+            $this->relative($entry),
+            sprintf('Template "%s" doesn\'t match the case of its file "%s"', $template, $spelling),
+        );
     }
 
     /**

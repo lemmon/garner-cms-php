@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Garner\Cli;
 
-use Garner\Content\EntryFile;
 use Garner\Content\FormatParser;
 use Garner\Content\InvalidEntryException;
 use Garner\Content\PageMeta;
@@ -29,6 +28,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'page:preview', description: 'Set, show, or clear a page\'s draft preview link')]
 final class PagePreviewCommand extends Command
 {
+    use FindsPageEntry;
+
     /**
      * @param \Closure(string): bool|null $browserOpener Overrides how --open
      *        launches a browser. Tests inject a fake so running the suite
@@ -83,29 +84,12 @@ final class PagePreviewCommand extends Command
         }
 
         $route = implode('/', $segments);
-        $dir = $route === ''
-            ? $this->app->projectPath('routes')
-            : $this->app->projectPath('routes') . '/' . $route;
-        $entry = EntryFile::find($dir);
+        $routesPath = $this->app->projectPath('routes');
+        $entry = $this->findPageEntry($routesPath, $route);
 
         if ($entry === null) {
-            return $this->fail($output, $json, sprintf('No page exists at "/%s".', $route));
+            return $this->fail($output, $json, $this->noPageMessage($routesPath, $route));
         }
-
-        // On a case-insensitive filesystem (macOS, Windows — exactly where
-        // --open's browser launch matters most), a typed route like "WIP"
-        // locates this file fine, but the indexed route path PublicSite
-        // actually compares against is case-sensitive and reflects the real
-        // on-disk directory name. is_file()/is_dir()/realpath() all answer
-        // case-insensitively there too rather than correcting case, so a
-        // real directory listing is the only reliable source.
-        $canonicalSegments = $this->realSegments($this->app->projectPath('routes'), $segments);
-
-        if ($canonicalSegments === null) {
-            return $this->fail($output, $json, sprintf('No page exists at "/%s".', $route));
-        }
-
-        $route = implode('/', $canonicalSegments);
 
         $meta = FormatParser::parse($entry);
 
@@ -354,68 +338,6 @@ final class PagePreviewCommand extends Command
         } finally {
             restore_error_handler();
         }
-    }
-
-    /**
-     * Walks $segments from $root, replacing each with its real on-disk
-     * spelling — an exact match wins where one exists (so two genuinely
-     * distinct directories differing only by case, legal on a case-sensitive
-     * filesystem, still resolve to whichever the caller actually typed);
-     * otherwise the first case-insensitive match, which is what a
-     * case-insensitive filesystem actually resolved when locating the entry
-     * file. Null if a segment genuinely isn't there (defensive —
-     * EntryFile::find() already confirmed the full path resolves before this
-     * runs). Empty $segments (home) returns [] immediately.
-     *
-     * @param list<string> $segments
-     *
-     * @return list<string>|null
-     */
-    private function realSegments(string $root, array $segments): ?array
-    {
-        $dir = $root;
-        $real = [];
-
-        foreach ($segments as $segment) {
-            $entries = scandir($dir);
-
-            if ($entries === false) {
-                return null;
-            }
-
-            $match = null;
-
-            foreach ($entries as $entry) {
-                if ($entry !== $segment) {
-                    continue;
-                }
-
-                $match = $entry;
-
-                break;
-            }
-
-            if ($match === null) {
-                foreach ($entries as $entry) {
-                    if (strcasecmp($entry, $segment) !== 0) {
-                        continue;
-                    }
-
-                    $match = $entry;
-
-                    break;
-                }
-            }
-
-            if ($match === null) {
-                return null;
-            }
-
-            $real[] = $match;
-            $dir .= '/' . $match;
-        }
-
-        return $real;
     }
 
     /**

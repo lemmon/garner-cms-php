@@ -13,6 +13,7 @@ use Garner\Cli\ValidateCommand;
 use Garner\Content\PublicSite;
 use Garner\Core\Application;
 use Garner\Core\Cache;
+use Garner\Support\ExactCase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -151,6 +152,20 @@ final class CliTest extends TestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertFileDoesNotExist($this->root . '/escape/+page.json');
+    }
+
+    public function testCreateReportsTheRouteThePageHasOnDisk(): void
+    {
+        $this->writeEntry('blog', ['title' => 'Blog']);
+
+        $tester = $this->runCommand(new CreatePageCommand($this->app()), ['route' => 'Blog/new']);
+
+        // Refused where "Blog" would land in "blog"; elsewhere a route of its own.
+        self::assertSame(
+            ExactCase::matches($this->root . '/routes', 'Blog/new'),
+            $tester->getStatusCode() === Command::SUCCESS,
+        );
+        self::assertFileDoesNotExist($this->root . '/routes/blog/new/+page.json');
     }
 
     public function testPagePreviewSetsAnExplicitPhrase(): void

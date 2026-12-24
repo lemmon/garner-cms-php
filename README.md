@@ -521,6 +521,8 @@ location ~* \.(css|js|woff2|svg|png|jpg|webp)$ {
   uncached `302` to the plain URL, where the web server serves the current file: the
   page still works. Passing a file to `asset()` publishes it, so don't use it for a
   file the web server protects.
+- **Names match by exact case,** on every platform. `asset('assets/Main.css')` doesn't
+  find `main.css` on macOS either, so the mistake shows up before a deploy to Linux.
 - **Plain path when it can't version.** A file that doesn't exist, a path with a
   hidden or `..` segment, or a type outside the list below gets the path as written,
   so a typo shows up as a 404, not an error page.
@@ -844,7 +846,8 @@ guidance, and the schema-version auto-heal that recovers from engine upgrades â€
 ## Rendering
 
 Twig templates live in `app/templates/`, resolved by the page's `template` field
-(falling back to `default`). Markdown is rendered through `league/commonmark`,
+(falling back to `default`). Template names match by exact case, on every platform.
+Markdown is rendered through `league/commonmark`,
 exposed as a `markdown` Twig filter:
 
 ```twig

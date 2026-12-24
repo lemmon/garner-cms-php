@@ -6,6 +6,7 @@ namespace Garner\Render;
 
 use Garner\Core\MutesWarnings;
 use Garner\Core\Request;
+use Garner\Support\ExactCase;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -245,7 +246,7 @@ final class StaticAssets
         $file = $this->publicPath . $path;
         clearstatcache(true, $file);
 
-        return is_file($file) ? $file : null;
+        return ExactCase::isFile($this->publicPath, $path) ? $file : null;
     }
 
     /**

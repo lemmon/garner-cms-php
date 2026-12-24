@@ -45,6 +45,53 @@ final class TreeValidatorTest extends TestCase
         self::assertNotEmpty($this->collisions());
     }
 
+    public function testATemplateNameInTheWrongCaseIsReported(): void
+    {
+        $this->writeFile('templates/article.twig', '');
+        $this->writeFile('routes/+page.json', '{}');
+        $this->writeFile('routes/right/+page.json', '{"template":"article"}');
+        $this->writeFile('routes/wrong/+page.json', '{"template":"Article"}');
+        // Without a file in any case, the default template is used by design.
+        $this->writeFile('routes/none/+page.json', '{"template":"other"}');
+        // A co-located template wins over the field.
+        $this->writeFile('routes/own/+page.json', '{"template":"Article"}');
+        $this->writeFile('routes/own/+template.twig', '');
+
+        $issues = new TreeValidator(
+            $this->root . '/routes',
+            $this->root . '/templates',
+        )->validate();
+
+        self::assertCount(1, $issues);
+        self::assertSame('wrong/+page.json', $issues[0]->path);
+        self::assertSame(
+            'Template "Article" doesn\'t match the case of its file "article.twig"',
+            $issues[0]->message,
+        );
+    }
+
+    public function testATemplateNameInTheWrongCaseForItsControllerIsReported(): void
+    {
+        $this->writeFile('controllers/article.php', '<?php return static fn(): array => [];');
+        $this->writeFile('routes/+page.json', '{}');
+        $this->writeFile('routes/right/+page.json', '{"template":"article"}');
+        // The field still picks the controller beside a co-located template.
+        $this->writeFile('routes/wrong/+page.json', '{"template":"Article"}');
+        $this->writeFile('routes/wrong/+template.twig', '');
+        $this->writeFile('routes/own/+page.json', '{"template":"Article"}');
+        $this->writeFile('routes/own/+controller.php', '<?php return static fn(): array => [];');
+
+        $issues = new TreeValidator(
+            $this->root . '/routes',
+            $this->root . '/templates',
+            $this->root . '/controllers',
+        )->validate();
+
+        self::assertCount(1, $issues);
+        self::assertSame('wrong/+page.json', $issues[0]->path);
+        self::assertStringContainsString('"article.php"', $issues[0]->message);
+    }
+
     public function testEndpointSharesTheGlobalIdNamespace(): void
     {
         // A page id that collides with an endpoint's directory name is a duplicate,

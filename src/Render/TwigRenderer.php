@@ -8,11 +8,10 @@ use Garner\Content\Page;
 use Garner\Content\Site;
 use RuntimeException;
 use Twig\Environment;
-use Twig\Loader\FilesystemLoader;
 
 final class TwigRenderer implements RendererInterface
 {
-    private readonly FilesystemLoader $loader;
+    private readonly TemplateLoader $loader;
     private readonly Environment $twig;
     private readonly TemplateResolver $templateResolver;
 
@@ -30,7 +29,7 @@ final class TwigRenderer implements RendererInterface
         ?callable $extensions = null,
         ?StaticAssets $assets = null,
     ) {
-        $this->loader = new FilesystemLoader($templatesPath);
+        $this->loader = new TemplateLoader($templatesPath);
         $this->twig = new Environment($this->loader, $this->normalizeOptions($options));
         $this->templateResolver = new TemplateResolver(
             templatesPath: $templatesPath,

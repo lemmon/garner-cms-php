@@ -96,6 +96,15 @@ final class StaticAssetsTest extends TestCase
         );
     }
 
+    public function testMatchesTheFileByExactCase(): void
+    {
+        $this->write('assets/main.css', 'body{}');
+
+        self::assertSame('/Assets/main.css', $this->assets()->url('Assets/main.css'));
+        self::assertSame('/assets/Main.css', $this->assets()->url('assets/Main.css'));
+        self::assertNotSame('/assets/main.css', $this->assets()->url('assets/main.css'));
+    }
+
     public function testKeepsAQueryStringAndFragment(): void
     {
         $url = '/assets/main.' . $this->hash(self::CSS) . '.css';

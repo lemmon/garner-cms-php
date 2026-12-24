@@ -510,9 +510,11 @@ final class Application
 
     public function treeValidator(): TreeValidator
     {
-        return $this->treeValidator ??= new TreeValidator(contentPath: $this->projectPath(
-            'routes',
-        ));
+        return $this->treeValidator ??= new TreeValidator(
+            contentPath: $this->projectPath('routes'),
+            templatesPath: $this->projectPath('app') . '/templates',
+            controllersPath: $this->projectPath('app') . '/controllers',
+        );
     }
 
     public function pages(): Pages

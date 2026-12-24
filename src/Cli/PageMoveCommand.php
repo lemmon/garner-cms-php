@@ -39,6 +39,7 @@ use Throwable;
 final class PageMoveCommand extends Command
 {
     use MutesWarnings;
+    use FindsPageEntry;
     use WritesCliError;
 
     public function __construct(
@@ -73,7 +74,10 @@ final class PageMoveCommand extends Command
             $routes = $this->plan($from, $to, $rows);
 
             if ($routes === []) {
-                throw new RuntimeException(sprintf('No page exists at "%s".', $from));
+                throw new RuntimeException($this->noPageMessage(
+                    $this->app->projectPath('routes'),
+                    $from,
+                ));
             }
 
             $this->assertNoRelativeLinks($from);

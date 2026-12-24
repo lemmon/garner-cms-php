@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Garner\Support\ExactCase;
+
+require_once dirname(__DIR__) . '/src/Support/ExactCase.php';
+
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $documentRoot = rtrim((string) ($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
 
@@ -19,7 +23,16 @@ if (is_string($requestPath) && $requestPath !== '/' && $documentRoot !== '') {
         && is_file($file)
         && str_starts_with($file, $root . DIRECTORY_SEPARATOR)
     ) {
-        return false;
+        if (ExactCase::matches($root, rawurldecode($requestPath))) {
+            return false;
+        }
+
+        // Garner answers a wrong-case URL with a 404, as on Linux. PHP has named
+        // the file it found as the running script, and the request's base path is
+        // worked out from that, so point it back at the front controller.
+        $_SERVER['SCRIPT_NAME'] = '/index.php';
+        $_SERVER['PHP_SELF'] = '/index.php';
+        $_SERVER['SCRIPT_FILENAME'] = $documentRoot . '/index.php';
     }
 }
 

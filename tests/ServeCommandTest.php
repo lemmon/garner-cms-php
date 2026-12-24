@@ -311,6 +311,7 @@ final class ServeCommandTest extends TestCase
     {
         $this->writeFile('web/html/style.css', 'body{}');
         $this->writeFile('app/templates/default.twig', '');
+        $this->writeFile('routes/+page.json', '{}');
         $this->writeFile('.env', "SITE_LABEL=from-dotenv\n");
         $this->writeFile('.env.development', "SITE_WEB_ROOT=web/html\n");
         $this->writeFile(
@@ -354,6 +355,11 @@ final class ServeCommandTest extends TestCase
 
             $url = 'http://localhost:' . $port;
             self::assertSame('body{}', file_get_contents($url . '/style.css'));
+            self::assertStringContainsString(
+                ' 404 ',
+                get_headers($url . '/Style.css')[0] ?? '',
+                'A wrong-case file must 404, as it does on Linux',
+            );
             self::assertSame(
                 ['root' => $this->root, 'environment' => 'development', 'label' => 'from-dotenv'],
                 json_decode((string) file_get_contents($url . '/env'), true),

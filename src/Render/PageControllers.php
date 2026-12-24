@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Garner\Render;
 
-use Garner\Content\EntryFile;
 use Garner\Content\Page;
 use Garner\Content\Site;
 use Garner\Core\Application;
+use Garner\Support\ExactCase;
 use Garner\Support\PhpFile;
 use RuntimeException;
 
@@ -123,6 +123,10 @@ final class PageControllers
 
     private function templateController(string $template): ?string
     {
-        return EntryFile::siblingFile($this->controllersPath, $template . '.php');
+        $file = $template . '.php';
+
+        return ExactCase::isFile($this->controllersPath, $file)
+            ? $this->controllersPath . '/' . $file
+            : null;
     }
 }

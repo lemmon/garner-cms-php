@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Garner\Render;
 
+use Garner\Support\ExactCase;
 use RuntimeException;
 
 final class TemplateResolver
@@ -52,6 +53,6 @@ final class TemplateResolver
 
     private function templateExists(string $template): bool
     {
-        return is_file($this->templatesPath . '/' . $template . '.twig');
+        return ExactCase::isFile($this->templatesPath, $template . '.twig');
     }
 }

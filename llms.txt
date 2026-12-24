@@ -72,7 +72,8 @@ Canonical route paths do not use a trailing slash, except for `/`.
 
 - `id`: stable page identifier. Use this for references between pages.
 - `title`: human-readable page title.
-- `template`: shared Twig template name from `app/templates/`.
+- `template`: shared Twig template name from `app/templates/`, in the exact case
+  of its file. `garner validate` reports a mismatch.
 - `draft`: when `true`, the page and everything beneath it 404 publicly and
   are hidden from listings. Toggle it with `page:draft`/`page:publish`
   instead of hand-editing — see Draft Previews below.

@@ -6,6 +6,7 @@ namespace Garner\Cli;
 
 use Garner\Content\EntryFile;
 use Garner\Core\Application;
+use Garner\Support\ExactCase;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -43,6 +44,20 @@ final class CreatePageCommand extends Command
 
         $route = implode('/', $segments);
         $dir = $this->app->projectPath('routes') . '/' . $route;
+
+        $spelling = $this->existingSpelling($segments);
+
+        if ($spelling !== null) {
+            return $this->fail(
+                $output,
+                $json,
+                sprintf(
+                    'Part of "/%s" already exists in a different case. Use "/%s".',
+                    $route,
+                    $spelling,
+                ),
+            );
+        }
 
         foreach (EntryFile::CANDIDATES as $candidate) {
             if (is_file($dir . '/' . $candidate)) {
@@ -94,6 +109,37 @@ final class CreatePageCommand extends Command
         }
 
         return $this->report($output, $json, 'Created', $route, $display, $id, false);
+    }
+
+    /**
+     * On a filesystem that ignores case, "Blog/new" would land in an existing
+     * "blog", at another route than the one reported. The route as it would be
+     * there, or null when nothing is in the way.
+     *
+     * @param list<string> $segments
+     */
+    private function existingSpelling(array $segments): ?string
+    {
+        $routesPath = $this->app->projectPath('routes');
+
+        for ($length = count($segments); $length > 0; $length--) {
+            $existing = implode('/', array_slice($segments, 0, $length));
+
+            if (!is_dir($routesPath . '/' . $existing)) {
+                continue;
+            }
+
+            return (
+                ExactCase::matches($routesPath, $existing)
+                    ? null
+                    : implode('/', [
+                        ExactCase::spelling($routesPath, $existing) ?? $existing,
+                        ...array_slice($segments, $length),
+                    ])
+            );
+        }
+
+        return null;
     }
 
     /**

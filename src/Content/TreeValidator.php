@@ -72,8 +72,46 @@ final class TreeValidator
 
             if (is_dir($child)) {
                 $this->walk($child, $issues, $seenIds);
+
+                continue;
             }
+
+            $this->checkReservedName($dir, $name, $issues);
         }
+    }
+
+    /**
+     * Garner's own files, like +page.json, are lowercase. In another case macOS
+     * and Windows still find them, but Linux doesn't, and the page or its
+     * controller is gone after a deploy.
+     *
+     * @param list<ValidationIssue> $issues
+     */
+    private function checkReservedName(string $dir, string $name, array &$issues): void
+    {
+        $expected = strtolower($name);
+
+        if ($name === $expected || !str_starts_with($name, '+')) {
+            return;
+        }
+
+        $reserved = [
+            ...EntryFile::CANDIDATES,
+            EntryFile::CONTROLLER,
+            EntryFile::ACTION,
+            PageLoader::TEMPLATE_FILE,
+            // Read only at the top of the tree.
+            ...($dir === $this->contentPath ? SiteLoader::CANDIDATES : []),
+        ];
+
+        if (!in_array($expected, $reserved, true)) {
+            return;
+        }
+
+        $issues[] = new ValidationIssue(
+            $this->relative($dir . '/' . $name),
+            sprintf('File must be named "%s"; Linux doesn\'t find it in another case', $expected),
+        );
     }
 
     /**
@@ -139,7 +177,7 @@ final class TreeValidator
             return;
         }
 
-        if (EntryFile::siblingFile($dir, '+template.twig') === null) {
+        if (EntryFile::siblingFile($dir, PageLoader::TEMPLATE_FILE) === null) {
             $this->checkCase($entry, $template, $this->templatesPath, '.twig', $issues);
         }
 

@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`garner validate` reports a `template` whose case differs from its file's,**
   either the template's or the controller's. Such a page renders with the
   default template or without its controller's data.
+- **`garner validate` reports Garner's own files named in the wrong case,** such
+  as `+Page.json` or `+Controller.php`. macOS and Windows still find them, but
+  Linux doesn't.
 
 ## [0.14.0] - 2026-12-20
 

@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class PageLoader
 {
-    private const TEMPLATE_FILE = '+template.twig';
+    public const TEMPLATE_FILE = '+template.twig';
 
     public function __construct(
         private readonly ?MediaPublisher $publisher = null,

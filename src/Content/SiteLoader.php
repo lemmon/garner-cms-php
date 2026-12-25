@@ -6,7 +6,7 @@ namespace Garner\Content;
 
 final class SiteLoader
 {
-    private const CANDIDATES = ['+site.json', '+site.yaml', '+site.yml'];
+    public const CANDIDATES = ['+site.json', '+site.yaml', '+site.yml'];
 
     public function __construct(
         private readonly string $contentPath,

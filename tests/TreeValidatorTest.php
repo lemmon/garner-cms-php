@@ -92,6 +92,40 @@ final class TreeValidatorTest extends TestCase
         self::assertStringContainsString('"article.php"', $issues[0]->message);
     }
 
+    public function testGarnersOwnFilesInTheWrongCaseAreReported(): void
+    {
+        $this->writeFile('+Site.json', '{}');
+        $this->writeFile('about/+Page.json', '{}');
+        $this->writeFile('blog/+page.json', '{}');
+        $this->writeFile('blog/+Action.php', '');
+        $this->writeFile('blog/+Controller.php', '');
+        $this->writeFile('blog/+Template.twig', '');
+        // Names Garner doesn't read here.
+        $this->writeFile('blog/+Notes.md', '');
+        $this->writeFile('blog/+Site.json', '{}');
+        $this->writeFile('blog/Page.json', '{}');
+
+        $messages = [];
+
+        foreach (new TreeValidator($this->root)->validate() as $issue) {
+            $messages[$issue->path] = $issue->message;
+        }
+
+        ksort($messages);
+
+        self::assertSame(
+            [
+                '+Site.json',
+                'about/+Page.json',
+                'blog/+Action.php',
+                'blog/+Controller.php',
+                'blog/+Template.twig',
+            ],
+            array_keys($messages),
+        );
+        self::assertStringContainsString('"+page.json"', $messages['about/+Page.json']);
+    }
+
     public function testEndpointSharesTheGlobalIdNamespace(): void
     {
         // A page id that collides with an endpoint's directory name is a duplicate,
